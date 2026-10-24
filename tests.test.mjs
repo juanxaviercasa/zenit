@@ -83,3 +83,11 @@ test('an unconfirmed start never polls the previous Kaggle execution',async()=>{
  const result=await (await e.status()).json();
  assert.equal(calls,0);assert.equal(result.phase,'starting');
 });
+
+test('temporary tunnel lookup errors preserve startup and request retry',async()=>{
+ const {e,data}=engine();data.set('session',{runId:'run',key:'key',phase:'starting'});
+ const original=globalThis.fetch;try{globalThis.fetch=async()=>{throw TypeError('DNS pending')};
+ const r=await e.fetch(new Request('https://jarvis.example.com/api/internal/heartbeat',{method:'POST',headers:{Authorization:'Bearer key'},body:JSON.stringify({runId:'run',phase:'ready',origin:'https://a.trycloudflare.com',models:['coder']})}));
+ assert.equal(r.status,503);assert.equal(data.get('session').phase,'starting');
+ }finally{globalThis.fetch=original}
+});
