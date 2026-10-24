@@ -152,7 +152,11 @@ try:
             break
         except requests.RequestException as exc:
             code = getattr(getattr(exc, 'response', None), 'status_code', None)
-            print('Esperando el registro del túnel en Cloudflare; HTTP:', code, flush=True)
+            detail = ''
+            if getattr(exc, 'response', None) is not None:
+                try: detail = str(exc.response.json().get('detail', ''))[:250]
+                except ValueError: pass
+            print('Esperando el registro del túnel en Cloudflare; HTTP:', code, detail, flush=True)
             stop_event.wait(5)
     else:
         raise RuntimeError('El túnel respondió en Kaggle pero Cloudflare no pudo registrarlo a tiempo')
