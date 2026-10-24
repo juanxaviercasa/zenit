@@ -57,3 +57,18 @@ test('unsupported browser keeps text entry available',()=>{
  const {$}=setup({supported:false});
  assert.equal($('#voice').disabled,true);assert.match($('#voiceStatus').textContent,/no está disponible/);
 });
+
+test('attachments accept source files, preserve newlines and reject binary or oversized files',async()=>{
+ const node=()=>({value:'chat',files:[],textContent:'',append(){},replaceChildren(){},setAttribute(){}});
+ const nodes={};const $=s=>nodes[s]??=node();
+ const context=vm.createContext({$,ready:false,busy:false,activeProfile:'chat',dictation:null,transcribing:false,attachments:[],catalog:[],mediaCache:new Map(),document:{createElement:node,createTextNode:t=>t}});
+ const tools=html.split('// Tools and long-running')[1].split('renderHistory();render();connect();')[0];
+ vm.runInContext('// Tools and long-running'+tools,context);
+ $('#files').files=[{name:'test.py',size:20,text:async()=>'print("hello")\n'}];
+ await $('#files').onchange();
+ const composed=vm.runInContext('composeMessage("Revisa")',context);
+ assert.match(composed,/Revisa\n\nArchivo: test.py\n/);assert.ok(composed.includes('print("hello")\n'));
+ $('#files').files=[{name:'binary.txt',size:10,text:async()=>'bad\0data'}];await $('#files').onchange();assert.match($('#notice').textContent,/no parece contener texto/);
+ $('#files').files=[{name:'big.txt',size:50001,text:async()=>''}];await $('#files').onchange();assert.match($('#notice').textContent,/50 KB/);
+ assert.equal(vm.runInContext('attachments.length',context),1);
+});
