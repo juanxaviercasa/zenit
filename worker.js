@@ -72,7 +72,7 @@ export class KaggleEngine {
       if(!Array.isArray(body.messages)||body.messages.length>200)return json({detail:'Mensajes inválidos'},400);
       this.generating=true;
       try{
-        const upstream=await fetch(s.origin+'/v1/chat/completions',{method:'POST',headers:{'Authorization':'Bearer '+s.key,'Content-Type':'application/json'},body:JSON.stringify({...body,stream:false}),signal:AbortSignal.timeout(115000),redirect:'error'});
+        const upstream=await fetch(s.origin+'/v1/chat/completions',{method:'POST',headers:{'Authorization':'Bearer '+s.key,'Content-Type':'application/json'},body:JSON.stringify({...body,stream:false}),signal:AbortSignal.timeout(115000),redirect:'manual'});
         const content=await upstream.text();
         try{return json(JSON.parse(content),upstream.status)}catch{return json({detail:'El túnel no devolvió una respuesta válida. Revisa si Kaggle sigue activo.'},502)}
       }catch{return json({detail:'La generación tardó demasiado o se perdió la conexión con Kaggle.'},504)}
@@ -116,7 +116,7 @@ export class KaggleEngine {
       if(!Array.isArray(b.models)||!b.models.length||b.models.some(m=>typeof m!=='string'))return json({detail:'Faltan modelos'},400);
       // Verify actual reachability before advertising a ready engine.
       let health;
-      try{health=await fetch(origin+'/health',{headers:{'Authorization':'Bearer '+s.key},signal:AbortSignal.timeout(8000),redirect:'error'})}
+      try{health=await fetch(origin+'/health',{headers:{'Authorization':'Bearer '+s.key},signal:AbortSignal.timeout(8000),redirect:'manual'})}
       catch(error){return json({detail:'Fallo de conexión al túnel: '+String(error.message).replace(/https?:\/\/\S+/g,'[host]').slice(0,180)},503)}
       if(!health.ok){const text=await health.text();const code=text.match(/error code:\s*(\d+)/i)?.[1];return json({detail:'El túnel devolvió HTTP '+health.status+(code?' (Cloudflare '+code+')':'')},503)}
       s.phase='ready';s.origin=origin;s.models=b.models;s.message='Kaggle conectado';s.lastSeen=Date.now();
