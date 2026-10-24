@@ -1,8 +1,12 @@
 """Interfaz y API en el mismo servidor: la URL de Cloudflare se resuelve sola."""
 import asyncio
 import hmac
+import io
+import json
 import os
 import re
+import subprocess
+import sys
 import tempfile
 import time
 from pathlib import Path
@@ -20,6 +24,76 @@ app = FastAPI(title='JARVIS Chat')
 generation_lock = asyncio.Lock()
 transcription_lock = asyncio.Lock()
 whisper_model = None
+document_lock = asyncio.Lock()
+
+
+def extract_document(raw, kind):
+    """Bounded text extraction. No macros, external relationships or document code."""
+    if kind == 'pdf':
+        from pypdf import PdfReader
+        if not raw.startswith(b'%PDF-'):
+            raise ValueError('El archivo no tiene un encabezado PDF válido.')
+        reader = PdfReader(io.BytesIO(raw), strict=False)
+        if reader.is_encrypted and not reader.decrypt(''):
+            raise ValueError('El PDF está protegido con contraseña.')
+        if len(reader.pages) > 100:
+            raise ValueError('El PDF supera el límite de 100 páginas.')
+        parts = []
+        for number, page in enumerate(reader.pages):
+            parts.append(f'[Página {number+1}]\n' + (page.extract_text() or ''))
+            if sum(map(len, parts)) > 60000:
+                break
+        text = '\n\n'.join(parts)
+        if not any((part.split('\n', 1)[-1]).strip() for part in parts):
+            raise ValueError('El PDF no contiene texto extraíble. Los escaneos necesitan OCR, todavía no conectado.')
+    elif kind == 'docx':
+        import zipfile
+        import xml.etree.ElementTree as ET
+        with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+            entries = archive.infolist()
+            if len(entries) > 2000 or sum(info.file_size for info in entries) > 30000000:
+                raise ValueError('El documento contiene demasiados datos descomprimidos.')
+            data = archive.read('word/document.xml')
+            if b'<!DOCTYPE' in data or b'<!ENTITY' in data:
+                raise ValueError('El documento contiene XML no permitido.')
+            root = ET.fromstring(data)
+            ns = {'w': 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'}
+            text = '\n'.join(''.join(p.itertext()) for p in root.findall('.//w:p', ns))
+    else:
+        raise ValueError('Formato de documento no permitido.')
+    if not text.strip():
+        raise ValueError('El documento no contiene texto extraíble.')
+    return {'text': text[:60000], 'truncated': len(text) > 60000, 'characters': min(len(text), 60000)}
+
+
+def isolated_extract(raw, kind):
+    source = ("import json,sys; from router_server import extract_document; "
+              "print(json.dumps(extract_document(sys.stdin.buffer.read(), sys.argv[1])))")
+    result = subprocess.run([sys.executable, '-c', source, kind], input=raw,
+                            capture_output=True, timeout=45)
+    if result.returncode:
+        raise ValueError('No se pudo leer el documento. Comprueba el formato, la contraseña o si es un PDF escaneado.')
+    return json.loads(result.stdout)
+
+
+@app.post('/v1/documents/extract')
+async def document_extract(request: Request):
+    if document_lock.locked():
+        return JSONResponse({'detail': 'Ya se está leyendo otro documento.'}, status_code=429)
+    kinds = {'application/pdf': 'pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx'}
+    kind = kinds.get(request.headers.get('content-type', '').split(';')[0])
+    if not kind:
+        return JSONResponse({'detail': 'Adjunta un PDF o DOCX.'}, status_code=415)
+    raw = await request.body()
+    if not raw or len(raw) > 8000000:
+        return JSONResponse({'detail': 'El documento debe tener entre 1 byte y 8 MB.'}, status_code=413)
+    try:
+        async with document_lock:
+            return await asyncio.to_thread(isolated_extract, raw, kind)
+    except subprocess.TimeoutExpired:
+        return JSONResponse({'detail': 'La lectura superó 45 segundos. Divide el documento.'}, status_code=504)
+    except (ValueError, KeyError):
+        return JSONResponse({'detail': 'No se pudo extraer texto. Comprueba el documento; los escaneos necesitan OCR.'}, status_code=422)
 
 
 @app.middleware('http')
