@@ -70,3 +70,9 @@ test('late status response cannot overwrite a ready callback',async()=>{
 test('model/chat calls stay unavailable while Kaggle is off',async()=>{
  const {e}=engine();assert.equal((await e.fetch(new Request('https://jarvis.example.com/api/models'))).status,503);
 });
+
+ test('Kaggle status queries use v-prefixed version labels',async()=>{
+ const {e,data}=engine();data.set('session',{runId:'run',phase:'starting',version:2,lastPoll:0});
+ e.kaggle=async(method,body)=>{assert.equal(method,'GetKernelSessionStatus');assert.equal(body.versionLabel,'v2');return {status:'RUNNING'}};
+ await e.status();
+ });
