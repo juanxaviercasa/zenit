@@ -35,7 +35,7 @@ let dictation=null,voiceStream=null,voiceChunks=[];
 function voiceIdle(){
  $('#voice').setAttribute('aria-pressed','false');$('#voice').textContent='🎙 Dictar';
  $('#voice').setAttribute('aria-label','Dictar mensaje');$('#prompt').readOnly=false;
- $('#send').disabled=busy||!ready;
+ $('#voice').disabled=busy||!ready||!voiceSupported;$('#send').disabled=busy||!ready;
 }
 function cancelDictation(){
  const active=dictation;dictation=null;voiceChunks=[];
@@ -46,6 +46,7 @@ function cancelDictation(){
 $('#voice').disabled=!voiceSupported;
 if(!voiceSupported)$('#voiceStatus').textContent='La grabación no está disponible en este navegador. Puedes escribir o usar el dictado del teclado de tu dispositivo.';
 async function transcribeRecording(blob){
+ $('#voice').disabled=true;$('#voice').textContent='… Transcribiendo';$('#voice').setAttribute('aria-label','Transcribiendo audio');
  $('#voiceStatus').textContent='Transcribiendo con Whisper en Kaggle… La primera vez puede tardar un poco.';
  try{
   const result=await api('/api/audio/transcriptions',{method:'POST',headers:{'Content-Type':blob.type||'audio/webm'},body:blob});
@@ -91,7 +92,7 @@ async function pollStatus(){
   $('#power').disabled=['starting','stopping','ready','unknown'].includes(s.phase);
   $('#power').textContent=s.phase==='starting'?'⏳ Iniciando…':s.phase==='ready'?'✓ IA encendida':s.phase==='unknown'?'Revisar Kaggle':'⏻ Encender IA';
   $('#disconnect').hidden=!['ready','starting','unknown'].includes(s.phase);
-  $('#send').disabled=busy||!ready||!!dictation;$('#model').disabled=busy||!ready;
+  $('#voice').disabled=busy||!ready||!voiceSupported||!!dictation;$('#send').disabled=busy||!ready||!!dictation;$('#model').disabled=busy||!ready;
   if(ready&&lastPhase!=='ready')await loadModels();
   lastPhase=s.phase;
  }catch(e){ready=false;$('#send').disabled=true;$('#notice').textContent=e.message}
