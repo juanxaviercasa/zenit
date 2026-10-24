@@ -1,0 +1,13 @@
+node_modules/
+.wrangler/
+.dev.vars*
+.env*
+__pycache__/
+*.pyc
+*.log
+*.pem
+*.key
+access_token
+kaggle.json
+runner-template.js
+public/

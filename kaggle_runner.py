@@ -1,0 +1,172 @@
+"""Template launched privately by the Worker. RUN_CONFIG and ROUTER_SOURCE are injected.
+
+The repository never contains runtime keys or the Kaggle administrative token.
+"""
+import glob
+import os
+import re
+import shutil
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+processes = []
+stop_event = threading.Event()
+phase = 'starting'
+message = 'Preparando el entorno de Kaggle'
+public_url = None
+model_names = []
+
+
+def heartbeat(current_phase=None, extra=None):
+    import requests
+    payload = {'runId': RUN_CONFIG['runId'], 'phase': current_phase or phase,
+               'message': message, 'origin': public_url, 'models': model_names}
+    if extra:
+        payload.update(extra)
+    response = requests.post(RUN_CONFIG['callback'], json=payload,
+                             headers={'Authorization': 'Bearer ' + RUN_CONFIG['key']}, timeout=20)
+    if response.status_code in (401, 409):
+        stop_event.set()
+        return
+    response.raise_for_status()
+    if response.json().get('stop'):
+        stop_event.set()
+
+
+def report_loop():
+    while not stop_event.is_set():
+        try:
+            heartbeat()
+        except Exception:
+            pass  # Retry temporary Worker/tunnel failures without printing any secrets.
+        stop_event.wait(20)
+
+
+def check_stop():
+    if stop_event.is_set():
+        raise InterruptedError('Se solicitó detener la sesión')
+
+
+def command(args, timeout=600):
+    check_stop()
+    # Keep bootstrap interruptible: a stop request must work before model loading finishes.
+    child = subprocess.Popen(args, start_new_session=True)
+    deadline = time.monotonic() + timeout
+    try:
+        while child.poll() is None:
+            check_stop()
+            if time.monotonic() > deadline:
+                raise TimeoutError('La preparación superó el tiempo permitido')
+            stop_event.wait(1)
+        if child.returncode:
+            raise RuntimeError('Falló un comando de preparación; consulta el registro de Kaggle')
+    finally:
+        if child.poll() is None:
+            import signal
+            os.killpg(child.pid, signal.SIGTERM)
+            child.wait(timeout=15)
+
+
+def wait_http(url, timeout=90, headers=None):
+    import requests
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        check_stop()
+        try:
+            result = requests.get(url, headers=headers or {}, timeout=4)
+            if result.ok:
+                return result
+        except requests.RequestException:
+            pass
+        stop_event.wait(2)
+    raise RuntimeError('Un servicio no respondió durante el arranque')
+
+
+try:
+    command([sys.executable, '-m', 'pip', 'install', '-q', 'requests', 'fastapi', 'uvicorn'])
+    threading.Thread(target=report_loop, daemon=True).start()
+    import requests
+    message = 'Instalando Ollama y el conector de Cloudflare'
+    if not shutil.which('ollama'):
+        command(['curl', '-fsSL', 'https://ollama.com/install.sh', '-o', '/kaggle/working/install-ollama.sh'])
+        command(['sh', '/kaggle/working/install-ollama.sh'])
+    cloudflared = Path('/kaggle/working/cloudflared')
+    command(['curl', '-fLsS', 'https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64', '-o', str(cloudflared)])
+    cloudflared.chmod(0o700)
+    os.environ['OLLAMA_HOST'] = '127.0.0.1:11434'
+    os.environ['OLLAMA_MAX_LOADED_MODELS'] = '1'
+    os.environ['OLLAMA_NUM_PARALLEL'] = '1'
+    os.environ['JARVIS_ACCESS_KEY'] = RUN_CONFIG['key']
+    ollama_log = open('/kaggle/working/ollama.log', 'w')
+    processes.append(subprocess.Popen(['ollama', 'serve'], stdout=ollama_log, stderr=subprocess.STDOUT))
+    wait_http('http://127.0.0.1:11434/api/tags')
+    message = 'Registrando los modelos de código y conversación'
+    files = glob.glob('/kaggle/input/**/*.gguf', recursive=True)
+    for alias, pattern in [('qwen-coder', 'coder'), ('hermes-agent', 'hermes')]:
+        candidates = [p for p in files if pattern in p.lower() and (not re.search(r'-\d{5}-of-\d{5}\.gguf$', p) or '-00001-of-' in p)]
+        if not candidates:
+            continue
+        chosen = min(candidates, key=os.path.getsize)
+        modelfile = Path('/kaggle/working/Modelfile-' + alias)
+        modelfile.write_text('FROM "' + chosen + '"\nPARAMETER num_ctx 4096\nPARAMETER temperature 0.2\n')
+        command(['ollama', 'create', alias, '-f', str(modelfile)], timeout=900)
+    model_names = [m['name'] for m in requests.get('http://127.0.0.1:11434/api/tags', timeout=10).json().get('models', [])]
+    if not model_names:
+        raise RuntimeError('No se encontraron modelos GGUF compatibles en los datasets vinculados')
+    Path('/kaggle/working/router_server.py').write_text(ROUTER_SOURCE)
+    # The permanent frontend is hosted in Cloudflare; only the protected API is used here.
+    Path('/kaggle/working/index.html').write_text('<!doctype html><title>JARVIS engine</title>JARVIS engine')
+    router_log = open('/kaggle/working/router.log', 'w')
+    processes.append(subprocess.Popen([sys.executable, '-m', 'uvicorn', 'router_server:app', '--host', '127.0.0.1', '--port', '8000'], cwd='/kaggle/working', stdout=router_log, stderr=subprocess.STDOUT))
+    headers = {'Authorization': 'Bearer ' + RUN_CONFIG['key']}
+    wait_http('http://127.0.0.1:8000/health', headers=headers)
+    message = 'Conectando Kaggle con tu aplicación'
+    tunnel_log = open('/kaggle/working/cloudflared.log', 'w')
+    processes.append(subprocess.Popen([str(cloudflared), 'tunnel', '--url', 'http://127.0.0.1:8000', '--no-autoupdate'], stdout=tunnel_log, stderr=subprocess.STDOUT))
+    deadline = time.monotonic() + 120
+    while time.monotonic() < deadline:
+        check_stop()
+        match = re.search(r'https://[-a-z0-9]+\.trycloudflare\.com', Path('/kaggle/working/cloudflared.log').read_text())
+        if match:
+            public_url = match.group(0)
+            break
+        stop_event.wait(2)
+    if not public_url:
+        raise RuntimeError('Cloudflare no devolvió la dirección del túnel')
+    wait_http(public_url + '/health', headers=headers)
+    # Ready means installed, registered and reachable; first inference can still load weights.
+    phase = 'ready'
+    message = 'Modelos registrados y servidor conectado'
+    heartbeat()
+    print('JARVIS preparado. Vuelve a tu aplicación para conversar.', flush=True)
+    while not stop_event.wait(5):
+        if any(p.poll() is not None for p in processes):
+            raise RuntimeError('Terminó uno de los servicios de la sesión')
+except InterruptedError:
+    pass
+except Exception as exc:
+    phase = 'error'
+    message = 'Error de preparación: ' + type(exc).__name__ + '. Consulta los registros de Kaggle.'
+    try:
+        heartbeat('error')
+    except Exception:
+        pass
+    raise
+finally:
+    stop_event.set()
+    for process in reversed(processes):
+        if process.poll() is None:
+            process.terminate()
+    for process in reversed(processes):
+        try:
+            process.wait(timeout=15)
+        except subprocess.TimeoutExpired:
+            process.kill()
+    if phase != 'error':
+        try:
+            heartbeat('off')
+        except Exception:
+            pass

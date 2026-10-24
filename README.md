@@ -1,0 +1,128 @@
+# JARVIS — Cloudflare + Kaggle bajo demanda
+
+Aplicación personal en **jarvis.forjavia.site**. La interfaz permanece disponible
+en Cloudflare Workers; el botón **Encender IA** solicita una sesión privada de
+GPU en Kaggle. Cuando el notebook ha registrado los modelos y su API es
+alcanzable, avisa al Worker y el chat se habilita sin copiar URLs.
+
+```text
+Navegador → Cloudflare Worker → controlador Durable Object → API Kaggle
+                     ↓                         ↑
+             chat y selector       registro automático del túnel
+                     ↓                         ↑
+             proxy autenticado → Cloudflare Tunnel → Ollama en Kaggle
+```
+
+## Desplegar desde este repositorio
+
+1. En Cloudflare, **Workers & Pages → Create → Import a repository** y elige
+   `juanxaviercasa/jarvis`. Usa **Workers**, no un proyecto Pages estático.
+2. Configura Node.js 22 (variable de compilación `NODE_VERSION=22` si hace falta).
+   Instalación: `npm ci`. Build: `npm run build`. Deploy: `npx wrangler deploy`.
+   El directorio raíz es `/`. Si la interfaz de Cloudflare pide solo build y
+   deploy, deja que instale las dependencias automáticamente.
+3. Wrangler crea el Durable Object `ENGINE` mediante la migración `v1`.
+4. En **Settings → Variables and Secrets**, agrega como secretos:
+
+   | Secreto | Contenido |
+   |---|---|
+   | `KAGGLE_API_TOKEN` | Token válido de tu cuenta Kaggle |
+   | `ADMIN_PASSWORD` | Clave personal de JARVIS, mínimo 16 caracteres |
+   | `SESSION_SECRET` | Valor aleatorio largo, mínimo 32 caracteres |
+
+5. En **Settings → Domains & Routes**, añade el dominio personalizado
+   `jarvis.forjavia.site`. Comprueba si ya tiene un registro antes de reemplazarlo.
+6. Confirma las variables no secretas en `wrangler.jsonc`:
+   `APP_ORIGIN=https://jarvis.forjavia.site`,
+   `KAGGLE_KERNEL=juanxaviercasa/jarvis-cloudflare-engine` y
+   `SESSION_TIMEOUT_SECONDS=3600` (una hora por sesión de forma predeterminada).
+7. Abre el dominio e inicia sesión con `ADMIN_PASSWORD`. Pulsa **Encender IA**.
+   El primer arranque puede tardar varios minutos. La cuenta Kaggle debe tener
+   GPU habilitada, cuota disponible y acceso a los datasets vinculados.
+
+La configuración de secretos y dominio es necesaria una sola vez. Los siguientes
+cambios en GitHub pueden desplegarse automáticamente con Workers Builds.
+No habilites despliegues con secretos de producción desde PRs no confiables.
+
+## Qué se ejecuta al encender
+
+El Worker utiliza `SaveKernel` del servicio oficial de Kaggle con
+`SAVE_AND_RUN_ALL`, guarda un script **privado** dedicado y solicita una T4.
+El notebook anterior `jarvis-chat-autoconectado` no se modifica.
+El nuevo script usa estos datasets ya presentes en tu cuenta:
+
+- `juanxaviercasa/qwen2-5-coder-abliterated-suite-gguf`
+- `juanxaviercasa/hermes-agent-suite-gguf`
+
+Se registra la variante GGUF más pequeña disponible de cada familia y se limita
+Ollama a un modelo y una generación simultáneos. El primer mensaje puede tardar
+en cargar los pesos. Que el servidor esté conectado no garantiza que cualquier
+modelo quepa en memoria: los errores de carga se muestran en la interfaz.
+
+El script genera un Quick Tunnel y registra su dirección mediante un callback
+autenticado. **El dominio de la aplicación es fijo**, aunque cambie la dirección
+interna del túnel. No hace falta configurar un túnel con nombre para este diseño.
+El backend comprueba el servidor antes de marcar la IA como conectada.
+
+**Apagar IA** pide al proceso que cierre Ollama, el router y el túnel en el
+próximo heartbeat (unos 20 segundos, salvo una petición en curso). No es una
+cancelación administrativa inmediata de Kaggle. Si el proceso está bloqueado,
+detén la sesión desde Kaggle; el límite máximo de ejecución también la cierra.
+Si el arranque queda «sin confirmar», revisa y detén la sesión en Kaggle: no se
+reintenta automáticamente para evitar duplicar consumo de GPU.
+
+## Desarrollo y pruebas
+
+```bash
+npm ci
+npm run build
+npm test
+npm run dev
+```
+
+Para desarrollo autenticado, crea `.dev.vars` (ignorado por Git):
+
+```text
+ADMIN_PASSWORD="una-clave-personal-de-al-menos-16-caracteres"
+SESSION_SECRET="valor-aleatorio-de-al-menos-32-caracteres"
+KAGGLE_API_TOKEN="tu-token-de-kaggle"
+```
+
+Sin secretos, la interfaz informa que falta configurar el despliegue. No hay
+credenciales de demostración ni simulaciones de respuestas activadas en producción.
+Para arrancar Kaggle desde una preview necesitarás un callback HTTPS público
+alcanzable y ajustar `APP_ORIGIN`; localhost no sirve como callback de Kaggle.
+
+Las pruebas automatizadas verifican sesiones, autenticación, protección de
+origen, idempotencia de encendido, callbacks, apagado y carreras entre arranque
+y estado con servicios externos simulados. No consumen GPU.
+
+## Archivos
+
+- `index.html`: interfaz, historial local, acceso y botones de encendido/apagado.
+- `worker.js`: API de control, estado persistente y proxy de inferencia.
+- `security.js`: sesiones firmadas y validación del destino del túnel.
+- `kaggle_runner.py`: preparación de modelos y conexión de la sesión.
+- `router_server.py`: adaptador de texto/código a Ollama.
+- `build.mjs`: empaqueta las plantillas y copia la interfaz a `public/`.
+- `wrangler.jsonc`: configuración de Workers, assets y Durable Object.
+
+## Límites actuales
+
+- Texto y código. Audio, generación de imágenes, edición de archivos y terminal
+  requieren adaptadores adicionales; no se anuncian como disponibles.
+- Historial local al navegador; el Worker no almacena tus conversaciones.
+- Respuestas completas, sin SSE: Quick Tunnels no admite SSE.
+- La cuota y disponibilidad de Kaggle condicionan el arranque. La web permanece
+  disponible con la GPU apagada.
+- El código de sesión contiene una clave temporal de alcance limitado y se
+  guarda **solo en un script privado de Kaggle**. Nunca publiques ese script
+  generado ni sus archivos de ejecución. El token administrativo no sale del Worker.
+- Cloudflare aplica sus propios límites y tarifas; revisa tu plan de Workers y
+  Durable Objects. No se garantiza un proveedor ilimitado ni siempre gratuito.
+
+## Estado de entrega
+
+Código preparado para GitHub y Workers Builds. Antes de considerarlo operativo,
+hay que configurar los tres secretos, vincular el dominio y verificar una sesión
+real de Kaggle de principio a fin. Los tests simulados no reemplazan esa prueba.
