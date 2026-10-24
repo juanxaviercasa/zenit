@@ -3,8 +3,8 @@
 ## Architecture
 
 The existing frontend and Kaggle controller remain in Cloudflare. `platform.js`
-adds projects, explicit memories and OAuth connectors to the same authenticated
-Durable Object. `workspace.js` supplies the new workspace panel. These features
+adds projects, explicit memories and OAuth connectors to a separate authenticated
+Durable Object workspace instance. `workspace.js` supplies the new workspace panel. These features
 do not require a running GPU session.
 
 Python services run on the user's Oracle instance, not in a Worker or in the
@@ -137,3 +137,20 @@ Dependencies retain their own licenses; we do not relabel their source as ours.
 
 Open WebUI code is not incorporated; its custom branding conditions do not
 apply to this implementation. Keep upstream notices if vendoring source later.
+
+## Oracle validation, 24 October 2026
+
+Installed on the existing forjavia-pilot ARM64 instance, in dedicated jarvis
+account and three Python environments. The controller and private tunnel are
+systemd services and the tunnel registers successfully with the Worker.
+Verified Browser Use starts Chromium and opens example.com; OpenHands starts
+an ARM64 sandbox and executes Python (2+2=4), then closes it. Pipecat loads
+Whisper/Kokoro/Silero and establishes a synthetic local WebRTC audio connection.
+Mem0 stores and retrieves a disposable test memory using local embeddings; the
+test memory was removed. These checks do not establish an external microphone
+call, or reliable model-driven browser/coding tasks. Kaggle model tool support
+and OAuth applications must still be validated independently.
+
+On Ubuntu 24.04 the executable-scoped `oracle/jarvis-chromium.apparmor` profile
+permits Chromium to create its sandbox namespace. No global sandbox restriction
+is disabled. Playwright installs Chromium under the jarvis account's cache.

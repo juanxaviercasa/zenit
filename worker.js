@@ -12,10 +12,11 @@ export default {
       if(!path.startsWith('/api/'))return env.ASSETS.fetch(request);
       // The previous controller was shut down before activating this profile-aware instance.
       const engine=env.ENGINE.get(env.ENGINE.idFromName('personal-v5-multimodal'));
+      const workspace=env.ENGINE.get(env.ENGINE.idFromName('personal-workspace-v1'));
       if(path==='/api/internal/heartbeat')return engine.fetch(request);
       if(path==='/api/internal/agents/heartbeat'){
         if(request.method!=='POST'||!env.AGENT_BRIDGE_TOKEN||!await equal(request.headers.get('Authorization'),'Bearer '+env.AGENT_BRIDGE_TOKEN))return json({detail:'No autorizado'},401);
-        return engine.fetch(request);
+        return workspace.fetch(request);
       }
       if(path==='/api/internal/llm/chat/completions'){
         if(request.method!=='POST'||!env.AGENT_LLM_TOKEN||!await equal(request.headers.get('Authorization'),'Bearer '+env.AGENT_LLM_TOKEN))return json({detail:'No autorizado'},401);
@@ -33,12 +34,16 @@ export default {
       if(!configured(env))return json({detail:'Falta configurar los secretos del Worker.'},503);
       // OAuth returns cross-site without the Strict session cookie; one-use state
       // was created by an authenticated POST and is verified inside the controller.
-      if(/^\/api\/connectors\/(github|drive)\/callback$/.test(path)&&request.method==='GET')return engine.fetch(request);
+      if(/^\/api\/connectors\/(github|drive)\/callback$/.test(path)&&request.method==='GET')return workspace.fetch(request);
       if(request.method!=='GET'&&request.headers.get('Origin')!==u.origin)return json({detail:'Origen no autorizado'},403);
       if(path==='/api/login'&&request.method==='POST')return engine.fetch(request);
       if(path==='/api/logout'&&request.method==='POST')return json({ok:true},200,{'Set-Cookie':'jarvis_session=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0'});
       if(!await validSession(request.headers.get('Cookie'),env.SESSION_SECRET))return json({detail:'Inicia sesión para controlar tu IA'},401);
-      if(/^\/api\/(workspace|projects|memory|connectors|agents|tasks|voice|semantic-memory)(\/|$)/.test(path))return engine.fetch(request);
+      if((path==='/api/tasks'||path==='/api/voice/offer')&&request.method==='POST'){
+        const state=await (await engine.fetch(new Request(u.origin+'/api/status'))).json();
+        if(state.phase!=='ready'||state.profile!=='chat')return json({detail:'Espera a que Conversación y código esté conectado en Kaggle.'},409);
+      }
+      if(/^\/api\/(workspace|projects|memory|connectors|agents|tasks|voice|semantic-memory)(\/|$)/.test(path))return workspace.fetch(request);
       if(path==='/api/catalog'&&request.method==='GET')return json({profiles:publicCatalog()});
       if(path==='/api/start'&&request.method==='POST'){
         // The current Worker supplies the template; clients cannot override executable code.
@@ -81,7 +86,7 @@ export class KaggleEngine {
     if(path==='/api/internal/agents/heartbeat'&&method==='POST'){
       const raw=await request.text();if(raw.length>2000)return json({detail:'Petición demasiado grande'},413);
       let origin;try{origin=tunnelOrigin(JSON.parse(raw).origin)}catch{return json({detail:'Túnel inválido'},400)}
-      try{const response=await fetch(origin+'/health',{headers:{Authorization:'Bearer '+this.env.AGENT_BRIDGE_TOKEN},redirect:'manual',signal:AbortSignal.timeout(10000)});if(!response.ok)return json({detail:'Oracle aún no está disponible'},503)}catch{return json({detail:'No se pudo comprobar Oracle'},503)}
+      try{const response=await fetch(origin+'/health',{headers:{Authorization:'Bearer '+this.env.AGENT_BRIDGE_TOKEN},redirect:'manual',signal:AbortSignal.timeout(10000)});if(!response.ok)return json({detail:'Oracle aún no está disponible (HTTP '+response.status+').'},503)}catch{return json({detail:'No se pudo comprobar Oracle'},503)}
       await this.ctx.storage.put('agentBridge',{origin,lastSeen:Date.now()});return json({ok:true});
     }
     if(/^\/api\/(workspace|projects|memory|connectors|agents|tasks|voice|semantic-memory)(\/|$)/.test(path))return platform(request,this.ctx,this.env);
