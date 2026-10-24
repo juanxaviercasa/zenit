@@ -25,3 +25,6 @@ execFileSync(process.execPath,['--check','sketch.js'],{stdio:'inherit'});
 await copyFile('sketch.js','public/sketch.js');
 
 await copyFile('dataset-inventory.json','public/dataset-inventory.json');
+
+execFileSync(process.execPath,['--check','navigation.js'],{stdio:'inherit'});
+await copyFile('navigation.js','public/navigation.js');

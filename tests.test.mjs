@@ -75,7 +75,7 @@ test('tunnel callback refuses credentials, redirects, IPs and arbitrary hosts',(
 });
 test('status never leaks tunnel or session keys',()=>{
  const s=publicState({phase:'ready',key:'secret',origin:'hidden',runId:'private',models:['coder']});
- assert.deepEqual(Object.keys(s).sort(),['message','models','phase','profile','startedAt']);
+ assert.deepEqual(Object.keys(s).sort(),['compute','message','models','phase','profile','startedAt']);
 });
 test('front end is available while engine routes require login and same-origin writes',async()=>{
  const {env}=engine();env.ASSETS={fetch:async()=>new Response('frontend')};
