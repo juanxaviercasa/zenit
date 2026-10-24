@@ -86,7 +86,7 @@ def wait_http(url, timeout=90, headers=None):
 
 
 try:
-    command([sys.executable, '-m', 'pip', 'install', '-q', 'requests', 'fastapi', 'uvicorn'])
+    command([sys.executable, '-m', 'pip', 'install', '-q', 'requests', 'fastapi', 'uvicorn', 'faster-whisper'])
     threading.Thread(target=report_loop, daemon=True).start()
     import requests
     message = 'Instalando Ollama y el conector de Cloudflare'
