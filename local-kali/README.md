@@ -26,8 +26,8 @@ de Python, Docker, `sudo`, claves SSH ni acceso al navegador personal.
    escribir exactamente **EJECUTAR** en esa terminal lo aprueba. Enter lo rechaza.
    Mantén la terminal visible. Ctrl+C desconecta y detiene el proceso en curso.
 
-El agente no se instala como servicio ni se inicia automáticamente. No se ha
-emparejado un equipo ni ejecutado una evaluación de seguridad con esta entrega.
+El agente no se instala como servicio ni se inicia automáticamente. Se ha emparejado este equipo y comprobado su comunicación HTTPS, pero no se ha
+ejecutado una evaluación de seguridad con esta entrega.
 Las pruebas incluidas usan procesos Python inocuos en directorios temporales.
 
 ## Qué permite y qué no garantiza
@@ -78,3 +78,19 @@ Todas las peticiones llevan `Authorization: Bearer <token>`,
 ```sh
 python3 -m unittest discover -s local-kali -p 'test_*.py'
 ```
+
+## Emparejamiento verificado en este equipo
+
+El panel creó el dispositivo «Mi Kali» y se comprobó una consulta HTTPS autenticada
+sin ejecutar comandos. El token está en `~/.config/jarvis/local-agent-token`, con
+permisos 0600; no está en el repositorio. Para abrir la sesión interactiva:
+
+```sh
+./local-kali/start.sh
+```
+
+El lanzador usa `~/Documentos/proyectos-ai/laboratorio-jarvis` como carpeta de trabajo
+por defecto y la crea si no existe. Puedes pasar otra carpeta como primer argumento.
+No cambia la política de aprobación. El registro local y la cola del Worker guardan
+los estados; los resultados del comando se conservan en el Worker (hasta 50 trabajos).
+No se ha ejecutado una auditoría ni comandos contra redes o sistemas de terceros.
