@@ -119,6 +119,15 @@ try:
     model_names = [m['name'] for m in requests.get('http://127.0.0.1:11434/api/tags', timeout=10).json().get('models', [])]
     if not model_names:
         raise RuntimeError('No se encontraron modelos GGUF compatibles en los datasets vinculados')
+    message = 'Cargando el modelo de código en GPU para la primera consulta'
+    preferred = next((name for name in model_names if name.split(':')[0] == 'qwen-coder'), model_names[0])
+    warmed = requests.post('http://127.0.0.1:11434/api/generate', json={
+        'model': preferred, 'prompt': '', 'stream': False, 'keep_alive': '15m'
+    }, timeout=(10, 300))
+    warmed.raise_for_status()
+    if warmed.json().get('error'):
+        raise RuntimeError('El modelo no pudo cargarse en memoria')
+    check_stop()
     Path('/kaggle/working/router_server.py').write_text(ROUTER_SOURCE)
     # The permanent frontend is hosted in Cloudflare; only the protected API is used here.
     Path('/kaggle/working/index.html').write_text('<!doctype html><title>JARVIS engine</title>JARVIS engine')
