@@ -124,7 +124,7 @@ function syncTools(){
  $('#send').disabled=busy||!ready||!matches||!!dictation||transcribing;
  $('#attach').disabled=busy||transcribing||!!dictation||mode!=='chat';
  $('#mode').disabled=busy||!!dictation||transcribing;
- $('#imageSize').hidden=mode!=='image';$('#imageSize').disabled=busy;
+ $('#imageSize').hidden=mode!=='image';$('#imageSize').disabled=busy;$('#voice').hidden=mode!=='chat';$('#voiceHelp').hidden=mode!=='chat';
  const p=catalog.find(p=>p.id===mode);
  $('#taskHelp').textContent=(p?.note||'')+(ready&&!matches?' Apaga la sesión actual y enciende este perfil.':'');
  $('#send').textContent=mode==='chat'?'Enviar ↑':mode==='image'?'Generar imagen ↑':'Generar video ↑';
