@@ -22,7 +22,7 @@ export default {
         const headers=new Headers(request.headers);headers.set('Content-Type','application/json');
         return engine.fetch(new Request(request,{headers,body:JSON.stringify({runner,router})}));
       }
-      if(['/api/status','/api/disconnect','/api/models','/api/chat/completions'].includes(path))return engine.fetch(request);
+      if(['/api/status','/api/disconnect','/api/models','/api/chat/completions','/api/audio/transcriptions'].includes(path))return engine.fetch(request);
       return json({detail:'Ruta desconocida'},404);
     }catch{return json({detail:'No se pudo completar la solicitud. Revisa el registro del Worker.'},500)}
   }
@@ -77,6 +77,19 @@ export class KaggleEngine {
         try{return json(JSON.parse(content),upstream.status)}catch{return json({detail:'El túnel no devolvió una respuesta válida. Revisa si Kaggle sigue activo.'},502)}
       }catch{return json({detail:'La generación tardó demasiado o se perdió la conexión con Kaggle.'},504)}
       finally{this.generating=false}
+    }
+    if(path==='/api/audio/transcriptions'&&method==='POST'){
+      if(Number(request.headers.get('content-length')||0)>8000000)return json({detail:'La grabación supera el límite de 8 MB'},413);
+      const audio=await request.arrayBuffer();
+      if(!audio.byteLength)return json({detail:'La grabación está vacía'},400);
+      if(audio.byteLength>8000000)return json({detail:'La grabación supera el límite de 8 MB'},413);
+      const contentType=request.headers.get('content-type')||'audio/webm';
+      if(!contentType.startsWith('audio/'))return json({detail:'Formato de audio no permitido'},415);
+      try{
+        const upstream=await fetch(s.origin+'/v1/audio/transcriptions',{method:'POST',headers:{'Authorization':'Bearer '+s.key,'Content-Type':contentType},body:audio,signal:AbortSignal.timeout(180000),redirect:'manual'});
+        const content=await upstream.text();
+        try{return json(JSON.parse(content),upstream.status)}catch{return json({detail:'El servicio de voz no devolvió una respuesta válida.'},502)}
+      }catch{return json({detail:'La transcripción tardó demasiado o se perdió la conexión con Kaggle.'},504)}
     }
     return json({detail:'Ruta o método no permitido'},405);
   }
