@@ -143,7 +143,19 @@ try:
     # Ready means installed, registered and reachable; first inference can still load weights.
     phase = 'ready'
     message = 'Modelos registrados y servidor conectado'
-    heartbeat()
+    registration_deadline = time.monotonic() + 180
+    while time.monotonic() < registration_deadline:
+        check_stop()
+        try:
+            heartbeat()
+            check_stop()
+            break
+        except requests.RequestException as exc:
+            code = getattr(getattr(exc, 'response', None), 'status_code', None)
+            print('Esperando el registro del túnel en Cloudflare; HTTP:', code, flush=True)
+            stop_event.wait(5)
+    else:
+        raise RuntimeError('El túnel respondió en Kaggle pero Cloudflare no pudo registrarlo a tiempo')
     print('JARVIS preparado. Vuelve a tu aplicación para conversar.', flush=True)
     while not stop_event.wait(5):
         if any(p.poll() is not None for p in processes):
