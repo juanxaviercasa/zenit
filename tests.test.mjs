@@ -63,7 +63,7 @@ test('shutdown is delivered to the Kaggle process and acknowledged',async()=>{
  await e.fetch(call('off'));assert.equal(data.get('session').phase,'off');assert.equal(data.get('session').key,undefined);
 });
 test('late status response cannot overwrite a ready callback',async()=>{
- const {e,data}=engine();data.set('session',{runId:'run',key:'key',phase:'starting',lastPoll:0});
+ const {e,data}=engine();data.set('session',{runId:'run',key:'key',phase:'starting',version:2,lastPoll:0});
  e.kaggle=async()=>{data.set('session',{runId:'run',key:'key',phase:'ready',models:['coder'],lastSeen:Date.now()});return {status:'RUNNING'}};
  const response=await e.status();assert.equal((await response.json()).phase,'ready');assert.equal(data.get('session').phase,'ready');
 });
@@ -76,3 +76,10 @@ test('model/chat calls stay unavailable while Kaggle is off',async()=>{
  e.kaggle=async(method,body)=>{assert.equal(method,'GetKernelSessionStatus');assert.equal(body.versionLabel,'v2');return {status:'RUNNING'}};
  await e.status();
  });
+
+test('an unconfirmed start never polls the previous Kaggle execution',async()=>{
+ const {e,data}=engine();data.set('session',{runId:'new',phase:'starting',lastPoll:0});
+ let calls=0;e.kaggle=async()=>{calls++;return {status:'ERROR'}};
+ const result=await (await e.status()).json();
+ assert.equal(calls,0);assert.equal(result.phase,'starting');
+});
