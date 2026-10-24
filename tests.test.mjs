@@ -4,15 +4,12 @@ import {equal,issueSession,validSession,tunnelOrigin,publicState} from './securi
 import worker,{KaggleEngine} from './worker.js';
 import {profiles} from './catalog.js';
 
-test('document extraction enforces session profile, file type and authenticated proxy',async()=>{
+test('document extraction uses authenticated Oracle without requiring a GPU session',async()=>{
  const {e,data}=engine(),original=globalThis.fetch;
+ e.env.AGENT_BRIDGE_URL='https://oracle.example';e.env.AGENT_BRIDGE_TOKEN='bridge-private';
  const request=(type='application/pdf',body='%PDF-test')=>new Request('https://jarvis.example.com/api/documents/extract',{method:'POST',headers:{'Content-Type':type},body});
- assert.equal((await e.fetch(request())).status,503);
- data.set('session',{phase:'ready',profile:'video',lastSeen:Date.now()});assert.equal((await e.fetch(request())).status,409);
- data.set('session',{phase:'ready',profile:'chat',origin:'https://a.trycloudflare.com',key:'private',lastSeen:Date.now()});
- assert.equal((await e.fetch(request('text/html'))).status,415);
  assert.equal((await e.fetch(request('application/pdf','x'.repeat(8000001)))).status,413);
- try{globalThis.fetch=async(url,options)=>{assert.equal(url,'https://a.trycloudflare.com/v1/documents/extract');assert.equal(options.headers.Authorization,'Bearer private');assert.equal(options.redirect,'manual');return Response.json({text:'document text',truncated:false})};
+ try{globalThis.fetch=async(url,options)=>{assert.equal(url,'https://oracle.example/v1/documents/extract');assert.equal(options.headers.Authorization,'Bearer bridge-private');assert.equal(options.redirect,'manual');return Response.json({text:'document text',truncated:false})};
  const response=await e.fetch(request());assert.equal(response.status,200);assert.equal((await response.json()).text,'document text');
  }finally{globalThis.fetch=original}
 });
@@ -180,4 +177,15 @@ test('audio transcription accepts bounded audio and protects the tunnel request'
   const wrong=await e.fetch(new Request('https://jarvis.example.com/api/audio/transcriptions',{method:'POST',headers:{'Content-Type':'text/plain'},body:'audio'}));
   assert.equal(wrong.status,415);
  }finally{globalThis.fetch=original}
+});
+
+test('specialists bind separate dataset groups and require complete team credentials',async()=>{
+ assert.equal(profiles.chat.datasets.length,1);assert.ok(!profiles.chat.datasets[0].includes('coder'));
+ assert.ok(profiles.coding.datasets.every(x=>x.includes('coder')));
+ assert.ok(profiles.browser.datasets.every(x=>x.includes('hermes')));
+ const {e}=engine();e.env.KAGGLE_API_TOKEN_CODING='team-secret';
+ await assert.rejects(e.start({profile:'coding'}),/token y notebook/);
+ const {e:complete,data}=engine();complete.env.KAGGLE_API_TOKEN_CODING='team-secret';complete.env.KAGGLE_KERNEL_CODING='team-owner/private-coder';let launch;
+ complete.kaggle=async(_,body)=>{launch=body;return {versionNumber:1}};
+ await complete.start({profile:'coding'});assert.equal(launch.slug,'team-owner/private-coder');assert.deepEqual(launch.datasetDataSources,profiles.coding.datasets);assert.equal(data.get('session').pool,'CODING');assert.ok(!launch.text.includes('team-secret'));
 });

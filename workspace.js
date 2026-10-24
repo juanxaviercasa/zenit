@@ -53,9 +53,9 @@
   ];
   const recipe=document.createElement('select');recipe.setAttribute('aria-label','Receta de tarea');recipes.forEach((item,i)=>{const option=node('option',item.name);option.value=String(i);recipe.append(option)});
   recipe.onchange=()=>{const item=recipes[Number(recipe.value)];kind.value=item.kind;prompt.value=item.text};
-  const model=document.createElement('select');model.setAttribute('aria-label','Modelo del agente');for(const [value,title]of [['auto','Automático según tarea'],['hermes-agent:latest','Hermes · agente general'],['qwen-coder:latest','Qwen · programación']]){const option=node('option',title);option.value=value;model.append(option)}
+  const model=document.createElement('select');model.setAttribute('aria-label','Modelo del agente');for(const [value,title]of [['auto','Automático según tarea'],['hermes-agent:latest','Hermes · agente general'],['qwen-coder:latest','Qwen · programación'],['qwen-chat:latest','Qwen · conversación']]){const option=node('option',title);option.value=value;model.append(option)}
   const confirmed=document.createElement('input');confirmed.type='checkbox';const label=document.createElement('label');label.append(confirmed,document.createTextNode('Autorizo las acciones descritas para esta tarea. No incluyas compras, publicaciones ni borrados que no quieras realizar.'));
-  section.append(document.createElement('br'),recipe,kind,model,prompt,label,document.createElement('br'),action('Iniciar tarea',async()=>{const engine=await api('/api/status');if(engine.phase!=='ready'||engine.profile!=='chat')throw Error('Espera a que Conversación y código esté conectado en Kaggle.');const job=await api('/api/tasks',{method:'POST',body:JSON.stringify({kind:kind.value,model:model.value,prompt:prompt.value,confirmed:confirmed.checked})});prompt.value='';notice('Tarea creada: '+job.id);await updateTasks()}));
+  section.append(document.createElement('br'),recipe,kind,model,prompt,label,document.createElement('br'),action('Iniciar tarea',async()=>{const engine=await api('/api/status');if(engine.phase!=='ready'||engine.profile!==(kind.value==='coding'?'coding':kind.value==='browser'?'browser':'chat'))throw Error('Espera a que el especialista correspondiente esté conectado en Kaggle.');const job=await api('/api/tasks',{method:'POST',body:JSON.stringify({kind:kind.value,model:model.value,prompt:prompt.value,confirmed:confirmed.checked})});prompt.value='';notice('Tarea creada: '+job.id);await updateTasks()}));
   const list=document.createElement('div');list.id='workspaceTasks';$('#workspaceContent').append(list);await updateTasks();
  }
  async function updateTasks(){
@@ -73,7 +73,7 @@
   if(voiceSocket||voiceStarting)return;voiceStarting=true;
   try{
    const health=await api('/api/agents/health');if(!health.voiceEnabled)throw Error('Activa Pipecat en Oracle antes de iniciar la llamada.');
-   const status=await api('/api/status');if(status.phase!=='ready'||status.profile!=='chat')throw Error('Enciende Conversación y código en Kaggle antes de llamar.');
+   const status=await api('/api/status');if(status.phase!=='ready'||status.profile!=='chat')throw Error('Enciende el especialista correspondiente en Kaggle antes de llamar.');
    voiceStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}});
    voiceContext=new AudioContext({sampleRate:16000});await voiceContext.resume();await voiceContext.audioWorklet.addModule('/voice-capture.js');
    const socket=new WebSocket(location.origin.replace(/^http/,'ws')+'/api/voice/ws');voiceSocket=socket;socket.binaryType='arraybuffer';

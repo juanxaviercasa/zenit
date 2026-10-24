@@ -17,3 +17,11 @@ execFileSync(process.execPath,['--check','workspace.js'],{stdio:'inherit'});
 await copyFile('workspace.js','public/workspace.js');
 
 await copyFile('voice-capture.js','public/voice-capture.js');
+
+execFileSync(process.execPath,['--check','studio.js'],{stdio:'inherit'});
+await copyFile('studio.js','public/studio.js');
+
+execFileSync(process.execPath,['--check','sketch.js'],{stdio:'inherit'});
+await copyFile('sketch.js','public/sketch.js');
+
+await copyFile('dataset-inventory.json','public/dataset-inventory.json');

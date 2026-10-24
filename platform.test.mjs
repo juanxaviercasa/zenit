@@ -91,3 +91,15 @@ test('microphone worklet resamples and clips PCM without emitting speaker audio'
  const capture=new Processor();capture.process([[new Float32Array(960).fill(2)]]);
  assert.equal(packets.length,1);assert.equal(new Int16Array(packets[0]).length,320);assert.ok([...new Int16Array(packets[0])].every(x=>x===32767));
 });
+
+test('project editor forwards query and mutations only through authenticated Oracle bridge',async()=>{
+ const {ctx,env}=setup();Object.assign(env,{AGENT_BRIDGE_URL:'https://agents.example',AGENT_BRIDGE_TOKEN:'private'});const original=globalThis.fetch,id=crypto.randomUUID();
+ try{globalThis.fetch=async(url,options)=>{assert.equal(url,'https://agents.example/v1/tasks/'+id+'/file?path=src%2Fmain.py');assert.equal(options.headers.Authorization,'Bearer private');return Response.json({text:'print(1)'})};
+ const response=await platform(new Request(env.APP_ORIGIN+'/api/tasks/'+id+'/file?path=src%2Fmain.py'),ctx,env);assert.equal((await response.json()).text,'print(1)');
+ }finally{globalThis.fetch=original}
+});
+test('browser screenshots are served as private images rather than JSON',async()=>{
+ const {ctx,env}=setup();Object.assign(env,{AGENT_BRIDGE_URL:'https://agents.example',AGENT_BRIDGE_TOKEN:'private'});const original=globalThis.fetch;
+ try{globalThis.fetch=async()=>new Response('jpeg',{headers:{'Content-Type':'image/jpeg'}});const response=await platform(new Request(env.APP_ORIGIN+'/api/tasks/'+crypto.randomUUID()+'/screen'),ctx,env);assert.equal(response.headers.get('Content-Type'),'image/jpeg');assert.equal(response.headers.get('Cache-Control'),'no-store');assert.equal(await response.text(),'jpeg');
+ }finally{globalThis.fetch=original}
+});

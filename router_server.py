@@ -46,19 +46,31 @@ def extract_document(raw, kind):
         text = '\n\n'.join(parts)
         if not any((part.split('\n', 1)[-1]).strip() for part in parts):
             raise ValueError('El PDF no contiene texto extraíble. Los escaneos necesitan OCR, todavía no conectado.')
-    elif kind == 'docx':
+    elif kind in ('docx', 'pptx'):
         import zipfile
         import xml.etree.ElementTree as ET
         with zipfile.ZipFile(io.BytesIO(raw)) as archive:
             entries = archive.infolist()
             if len(entries) > 2000 or sum(info.file_size for info in entries) > 30000000:
                 raise ValueError('El documento contiene demasiados datos descomprimidos.')
-            data = archive.read('word/document.xml')
-            if b'<!DOCTYPE' in data or b'<!ENTITY' in data:
-                raise ValueError('El documento contiene XML no permitido.')
-            root = ET.fromstring(data)
-            ns = {'w': 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'}
-            text = '\n'.join(''.join(p.itertext()) for p in root.findall('.//w:p', ns))
+            names = ['word/document.xml'] if kind == 'docx' else sorted(
+                [name for name in archive.namelist() if re.fullmatch(r'ppt/slides/slide[0-9]+\.xml', name)],
+                key=lambda name: int(re.search(r'slide([0-9]+)', name).group(1)))
+            if len(names) > 100:
+                raise ValueError('La presentación supera 100 diapositivas.')
+            parts = []
+            for number, name in enumerate(names):
+                data = archive.read(name)
+                if b'<!DOCTYPE' in data or b'<!ENTITY' in data:
+                    raise ValueError('El documento contiene XML no permitido.')
+                root = ET.fromstring(data)
+                if kind == 'docx':
+                    ns = {'w': 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'}
+                    parts.append('\n'.join(''.join(p.itertext()) for p in root.findall('.//w:p', ns)))
+                else:
+                    ns = {'a': 'http://schemas.openxmlformats.org/drawingml/2006/main'}
+                    parts.append('[Diapositiva '+str(number+1)+']\n'+'\n'.join(p.text or '' for p in root.findall('.//a:t', ns)))
+            text = '\n\n'.join(parts)
     else:
         raise ValueError('Formato de documento no permitido.')
     if not text.strip():
@@ -80,7 +92,7 @@ def isolated_extract(raw, kind):
 async def document_extract(request: Request):
     if document_lock.locked():
         return JSONResponse({'detail': 'Ya se está leyendo otro documento.'}, status_code=429)
-    kinds = {'application/pdf': 'pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx'}
+    kinds = {'application/vnd.openxmlformats-officedocument.presentationml.presentation': 'pptx', 'application/pdf': 'pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx'}
     kind = kinds.get(request.headers.get('content-type', '').split(';')[0])
     if not kind:
         return JSONResponse({'detail': 'Adjunta un PDF o DOCX.'}, status_code=415)

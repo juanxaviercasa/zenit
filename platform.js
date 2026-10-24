@@ -20,6 +20,7 @@ export async function bridge(request,env,path){
  }
  const response=await fetch(url,{method:request.method,headers:{Authorization:'Bearer '+env.AGENT_BRIDGE_TOKEN,'Content-Type':'application/json'},body:request.method==='GET'?undefined:JSON.stringify(await readBody(request)),redirect:'manual',signal:AbortSignal.timeout(25000)});
  if(response.status>=300&&response.status<400)return reply({detail:'El servicio no debe redirigir peticiones.'},502);
+ if(path.split('?')[0].endsWith('/screen')&&response.ok){if(!response.headers.get('content-type')?.startsWith('image/jpeg'))return reply({detail:'Captura inválida'},502);return new Response(response.body,{headers:{'Content-Type':'image/jpeg','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}})}
  if(path.endsWith('/artifact')&&response.ok){if(response.headers.get('content-type')!=='application/zip')return reply({detail:'Formato de archivo inesperado'},502);return new Response(response.body,{headers:{'Content-Type':'application/zip','Content-Disposition':'attachment; filename="jarvis-project.zip"','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}})}
  const data=await response.json().catch(()=>({detail:'Respuesta inválida del servicio Oracle'}));return reply(data,response.status);
 }
@@ -79,8 +80,15 @@ export async function platform(request,ctx,env){
     const res=await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,webViewLink',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'multipart/related; boundary='+boundary},body:multipart,redirect:'manual',signal:AbortSignal.timeout(20000)});if(!res.ok)return reply({detail:'Drive no pudo guardar el archivo'},502);return reply(await res.json(),201);
    }
   }
+  if(path==='/api/documents/extract'&&method==='POST'){
+   if(!env.AGENT_BRIDGE_URL||!env.AGENT_BRIDGE_TOKEN)return reply({detail:'Oracle no está conectado para leer documentos'},503);
+   const raw=await request.arrayBuffer();if(!raw.byteLength||raw.byteLength>8000000)return reply({detail:'El documento supera 8 MB o está vacío'},413);
+   const response=await fetch(bridgeOrigin(env)+'/v1/documents/extract',{method:'POST',headers:{Authorization:'Bearer '+env.AGENT_BRIDGE_TOKEN,'Content-Type':request.headers.get('Content-Type')||''},body:raw,redirect:'manual',signal:AbortSignal.timeout(40000)});
+   if(!response.ok)return reply({detail:'No se pudo leer el documento. Comprueba formato, tamaño y que contiene texto extraíble.'},400);
+   return reply(await response.json());
+  }
   if(path==='/api/agents/health'&&method==='GET')return bridge(request,env,'/health');
-  if(/^\/api\/tasks(?:\/[a-f0-9-]{36}(?:\/(?:cancel|artifact))?)?$/.test(path)&&['GET','POST'].includes(method))return bridge(request,env,path.replace('/api','/v1'));
+  if(/^\/api\/tasks(?:\/[a-f0-9-]{36}(?:\/(?:cancel|artifact|files|file|changes|screen))?)?$/.test(path)&&['GET','POST','PUT'].includes(method))return bridge(request,env,path.replace('/api','/v1')+u.search);
   if(path==='/api/voice/offer'&&method==='POST')return bridge(request,env,'/v1/voice/offer');
   if(path==='/api/voice/ws'&&method==='GET')return bridge(request,env,'/v1/voice/ws');
   if(path==='/api/semantic-memory/search'&&method==='POST')return bridge(request,env,'/v1/memory/search');

@@ -1,0 +1,196 @@
+{
+  "checkedAt": "2026-10-24",
+  "note": "Inventario de metadatos; los adaptadores no integrados no se pueden encender. Tamaño 0 significa metadato no informado, no confirma ausencia de archivos.",
+  "datasets": [
+    {
+      "ref": "juanxaviercasa/xtts-v2-multilingual-voice-studio",
+      "name": "XTTS v2 Multilingual Voice Cloning and Dubbing",
+      "bytesReported": 1934382344
+    },
+    {
+      "ref": "juanxaviercasa/wan22-ti2v-5b-video",
+      "name": "Wan 2.2 TI2V 5B Cinematic Video Studio",
+      "bytesReported": 0
+    },
+    {
+      "ref": "juanxaviercasa/voicestudio-master",
+      "name": "VoiceStudio-Master",
+      "bytesReported": 0
+    },
+    {
+      "ref": "juanxaviercasa/hermes-agent-suite-gguf",
+      "name": "Hermes Agent Autonomous Suite GGUF",
+      "bytesReported": 9676132428
+    },
+    {
+      "ref": "juanxaviercasa/deepseek-r1-32b-abliterated-gguf",
+      "name": "DeepSeek R1 32B Distill Abliterated GGUF",
+      "bytesReported": 0
+    },
+    {
+      "ref": "juanxaviercasa/qwen3-8-uncensored-pentesting-gguf",
+      "name": "Qwen 3.8 Uncensored Pentesting Suite GGUF",
+      "bytesReported": 0
+    },
+    {
+      "ref": "juanxaviercasa/whiterabbitneo-cyber-warfare-suite-gguf",
+      "name": "WhiteRabbitNeo Cyber Warfare Suite GGUF",
+      "bytesReported": 0
+    },
+    {
+      "ref": "juanxaviercasa/qwen2-5-coder-abliterated-suite-gguf",
+      "name": "Qwen 2.5 Coder Abliterated Suite GGUF",
+      "bytesReported": 28246237973
+    },
+    {
+      "ref": "juanxaviercasa/qwen3-vl-embedding-2b",
+      "name": "Qwen3 VL Embedding 2B Multimodal",
+      "bytesReported": 3383980893
+    },
+    {
+      "ref": "juanxaviercasa/qwen3-asr-06b-transcription",
+      "name": "Qwen3 ASR 0.6B Speech Recognition",
+      "bytesReported": 0
+    },
+    {
+      "ref": "juanxaviercasa/acestep-15-music-studio",
+      "name": "ACE Step 1.5 Music Generation Studio",
+      "bytesReported": 0
+    },
+    {
+      "ref": "juanxaviercasa/timesfm-25-200m-forecasting",
+      "name": "TimesFM 2.5 200M Google Forecasting",
+      "bytesReported": 859500319
+    },
+    {
+      "ref": "juanxaviercasa/qwen3-forced-aligner-06b",
+      "name": "Qwen3 Forced Aligner 0.6B Subtitles",
+      "bytesReported": 1459264329
+    },
+    {
+      "ref": "juanxaviercasa/qwen3-tts-12hz-06b",
+      "name": "Qwen3 TTS 12Hz 0.6B Audio Studio",
+      "bytesReported": 0
+    },
+    {
+      "ref": "juanxaviercasa/sam2-hiera-small-segmentation",
+      "name": "SAM 2.1 Hiera Small Segmentation",
+      "bytesReported": 0
+    },
+    {
+      "ref": "juanxaviercasa/qwen3guard-gen-06b-safety",
+      "name": "Qwen3Guard Gen 0.6B Safety",
+      "bytesReported": 1195561370
+    },
+    {
+      "ref": "juanxaviercasa/glm-ocr-document-extraction",
+      "name": "GLM OCR Document Extraction",
+      "bytesReported": 2102053941
+    },
+    {
+      "ref": "juanxaviercasa/qwen3-reranker-06b",
+      "name": "Qwen3 Reranker 0.6B Research",
+      "bytesReported": 952353310
+    },
+    {
+      "ref": "juanxaviercasa/qwen-image-edit-2511",
+      "name": "Qwen Image Edit 2511 Studio",
+      "bytesReported": 0
+    },
+    {
+      "ref": "juanxaviercasa/ai-influencer-loras-vault",
+      "name": "AI Influencer & OnlyFans Models LoRAs Vault",
+      "bytesReported": 1779034038
+    },
+    {
+      "ref": "juanxaviercasa/qwen2-5-14b-instruct-gguf",
+      "name": "Qwen2.5 14B Instruct GGUF",
+      "bytesReported": 0
+    },
+    {
+      "ref": "juanxaviercasa/hotclip-fenix357",
+      "name": "hotclip-fenix357",
+      "bytesReported": 446951694
+    },
+    {
+      "ref": "juanxaviercasa/bge-m3-multilingual-research",
+      "name": "BGE M3 Multilingual Embeddings Research",
+      "bytesReported": 0
+    },
+    {
+      "ref": "juanxaviercasa/qwen3-8b-research",
+      "name": "Qwen3 8B Research Orchestrator GGUF",
+      "bytesReported": 0
+    },
+    {
+      "ref": "juanxaviercasa/cosyvoice-tts-models",
+      "name": "CosyVoice TTS Models",
+      "bytesReported": 3951734680
+    },
+    {
+      "ref": "juanxaviercasa/musicgen-small-audio",
+      "name": "MusicGen Small Audio Model",
+      "bytesReported": 1464934684
+    },
+    {
+      "ref": "juanxaviercasa/flux1-schnell-pack",
+      "name": "FLUX.1 Schnell Model Pack",
+      "bytesReported": 0
+    },
+    {
+      "ref": "juanxaviercasa/seamless-m4t-100-languages",
+      "name": "SeamlessM4T Multilingual Speech 100 Languages",
+      "bytesReported": 2441379042
+    },
+    {
+      "ref": "juanxaviercasa/sfx-and-audio-studio",
+      "name": "F5 TTS Fast Voice Clone and Audio Studio",
+      "bytesReported": 1253004732
+    },
+    {
+      "ref": "juanxaviercasa/document-pdf-extraction",
+      "name": "Surya OCR 2 Document and PDF Extraction Models",
+      "bytesReported": 1135628361
+    },
+    {
+      "ref": "juanxaviercasa/video-cinematic-motion",
+      "name": "LTX Video Cinematic Motion Models",
+      "bytesReported": 2055380799
+    },
+    {
+      "ref": "juanxaviercasa/image-enhancement-toolbox",
+      "name": "Image Enhancement 4K and Background Removal",
+      "bytesReported": 225768586
+    },
+    {
+      "ref": "juanxaviercasa/ugc-realistic-actors-studio",
+      "name": "UGC Realistic Actors Studio Suite",
+      "bytesReported": 1980355856
+    },
+    {
+      "ref": "juanxaviercasa/qwen2-vl-7b-instruct-gguf",
+      "name": "Qwen2 VL 7B Instruct GGUF",
+      "bytesReported": 22
+    },
+    {
+      "ref": "juanxaviercasa/musetalk-realtime-avatar",
+      "name": "MuseTalk Real Time Avatar Models",
+      "bytesReported": 0
+    },
+    {
+      "ref": "juanxaviercasa/qwen2-5-coder-32b-gguf",
+      "name": "Qwen2.5 Coder 32B Instruct GGUF",
+      "bytesReported": 0
+    },
+    {
+      "ref": "juanxaviercasa/deepseek-r1-thinking-model",
+      "name": "DeepSeek R1 Distill Qwen 14B Thinking Model",
+      "bytesReported": 0
+    },
+    {
+      "ref": "juanxaviercasa/qwen2-5-7b-instruct-gguf",
+      "name": "Qwen2.5 7B Instruct Fast Orchestrator GGUF",
+      "bytesReported": 4596705834
+    }
+  ]
+}

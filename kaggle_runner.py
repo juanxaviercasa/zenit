@@ -104,9 +104,10 @@ def prepare_chat():
     ollama_log = open('/kaggle/working/ollama.log', 'w')
     processes.append(subprocess.Popen(['ollama', 'serve'], stdout=ollama_log, stderr=subprocess.STDOUT, start_new_session=True))
     wait_http('http://127.0.0.1:11434/api/tags')
-    message = 'Registrando los modelos de código y conversación'
+    message = 'Registrando el especialista seleccionado'
     files = glob.glob('/kaggle/input/**/*.gguf', recursive=True)
-    for alias, pattern in [('qwen-coder', 'coder'), ('hermes-agent', 'hermes')]:
+    specialist = {'coding': ('qwen-coder', 'coder'), 'browser': ('hermes-agent', 'hermes'), 'chat': ('qwen-chat', 'qwen'), 'research': ('qwen-research', 'qwen')}[RUN_CONFIG.get('profile', 'chat')]
+    for alias, pattern in [specialist]:
         candidates = [p for p in files if pattern in p.lower() and (not re.search(r'-\d{5}-of-\d{5}\.gguf$', p) or '-00001-of-' in p)]
         if not candidates:
             continue
@@ -117,7 +118,7 @@ def prepare_chat():
     model_names = [m['name'] for m in requests.get('http://127.0.0.1:11434/api/tags', timeout=10).json().get('models', [])]
     if not model_names:
         raise RuntimeError('No se encontraron modelos GGUF compatibles en los datasets vinculados')
-    message = 'Cargando el modelo de código en GPU para la primera consulta'
+    message = 'Cargando el especialista en GPU para la primera consulta'
     preferred = next((name for name in model_names if name.split(':')[0] == 'qwen-coder'), model_names[0])
     warmed = requests.post('http://127.0.0.1:11434/api/generate', json={
         'model': preferred, 'prompt': '', 'stream': False, 'keep_alive': '15m'
@@ -151,7 +152,7 @@ try:
     cloudflared = Path('/kaggle/working/cloudflared')
     command(['curl', '-fLsS', 'https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64', '-o', str(cloudflared)])
     cloudflared.chmod(0o700)
-    if profile == 'chat':
+    if profile in ('chat', 'coding', 'browser', 'research'):
         server = prepare_chat()
     else:
         message = 'Preparando FLUX para imágenes' if profile == 'image' else 'Preparando Wan para video'

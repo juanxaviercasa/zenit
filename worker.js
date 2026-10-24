@@ -42,8 +42,10 @@ export default {
       if(path==='/api/voice/ws'&&request.headers.get('Origin')!==u.origin)return json({detail:'Origen no autorizado'},403);
       if((path==='/api/tasks'||path==='/api/voice/offer')&&request.method==='POST'){
         const state=await (await engine.fetch(new Request(u.origin+'/api/status'))).json();
-        if(state.phase!=='ready'||state.profile!=='chat')return json({detail:'Espera a que Conversación y código esté conectado en Kaggle.'},409);
+        const body=await request.clone().json().catch(()=>({}));const needed=path==='/api/voice/offer'?'chat':body.kind==='coding'?'coding':body.kind==='browser'?'browser':'chat';
+        if(state.phase!=='ready'||state.profile!==needed)return json({detail:'Enciende el especialista '+needed+' antes de iniciar esta tarea.'},409);
       }
+      if(path==='/api/documents/extract'&&request.method==='POST')return workspace.fetch(request);
       if(/^\/api\/(workspace|projects|memory|connectors|agents|tasks|voice|semantic-memory)(\/|$)/.test(path))return workspace.fetch(request);
       if(path==='/api/catalog'&&request.method==='GET')return json({profiles:publicCatalog()});
       if(path==='/api/start'&&request.method==='POST'){
@@ -63,7 +65,9 @@ export default {
 export class KaggleEngine {
   constructor(ctx,env){this.ctx=ctx;this.env=env;this.starting=null;this.generating=false}
   async kaggle(method,body){
-    const response=await fetch(rpc+method,{method:'POST',headers:{'Authorization':'Bearer '+this.env.KAGGLE_API_TOKEN,'Content-Type':'application/json','User-Agent':'jarvis-cloudflare/0.1'},body:JSON.stringify(body),signal:AbortSignal.timeout(20000)});
+    const session=await this.ctx.storage.get('session');
+    const token=session?.pool?this.env['KAGGLE_API_TOKEN_'+session.pool]:this.env.KAGGLE_API_TOKEN;
+    const response=await fetch(rpc+method,{method:'POST',headers:{'Authorization':'Bearer '+token,'Content-Type':'application/json','User-Agent':'jarvis-cloudflare/0.1'},body:JSON.stringify(body),signal:AbortSignal.timeout(20000)});
     if(!response.ok)throw Error('Kaggle rechazó la petición (HTTP '+response.status+').');
     const result=await response.json();if(result.error||result.code>=400)throw Error('Kaggle no aceptó la operación. Revisa cuota, credenciales y datasets.');return result;
   }
@@ -90,7 +94,9 @@ export class KaggleEngine {
       try{const response=await fetch(origin+'/health',{headers:{Authorization:'Bearer '+this.env.AGENT_BRIDGE_TOKEN},redirect:'manual',signal:AbortSignal.timeout(10000)});if(!response.ok)return json({detail:'Oracle aún no está disponible (HTTP '+response.status+').'},503)}catch{return json({detail:'No se pudo comprobar Oracle'},503)}
       await this.ctx.storage.put('agentBridge',{origin,lastSeen:Date.now()});return json({ok:true});
     }
-    if(/^\/api\/(workspace|projects|memory|connectors|agents|tasks|voice|semantic-memory)(\/|$)/.test(path))return platform(request,this.ctx,this.env);
+    
+      if(/^\/api\/(workspace|projects|memory|connectors|agents|tasks|voice|semantic-memory)(\/|$)/.test(path))return platform(request,this.ctx,this.env);
+    if(path==='/api/documents/extract'&&method==='POST')return platform(request,this.ctx,this.env);
     if(path==='/api/status'&&method==='GET')return this.status();
     if(path==='/api/start'&&method==='POST'){
       if(this.starting)return this.starting.then(s=>json(s,202));
@@ -122,7 +128,7 @@ export class KaggleEngine {
         try{return json(await upstream.json(),upstream.status)}catch{return json({detail:'El motor multimedia no devolvió una respuesta válida'},502)}
       }catch{return json({detail:'No se pudo contactar con el motor multimedia'},504)}
     }
-    if((s.profile||'chat')!=='chat')return json({detail:'Cambia al perfil de conversación para usar chat o dictado.'},409);
+    if(!['chat','coding','browser','research'].includes(s.profile||'chat'))return json({detail:'Cambia al perfil de conversación para usar chat o dictado.'},409);
     if(path==='/api/models'&&method==='GET')return json({data:[{id:'jarvis-auto-router'},...s.models.map(id=>({id}))]});
     if(path==='/api/chat/completions'&&method==='POST'){
       if(this.generating)return json({detail:'Hay otra respuesta en curso'},429);
@@ -146,7 +152,7 @@ export class KaggleEngine {
       if(!audio.byteLength)return json({detail:'El archivo está vacío'},400);
       if(audio.byteLength>8000000)return json({detail:label+' supera el límite de 8 MB'},413);
       const contentType=request.headers.get('content-type')||'audio/webm';
-      if(document?!['application/pdf','application/vnd.openxmlformats-officedocument.wordprocessingml.document'].includes(contentType):!contentType.startsWith('audio/'))return json({detail:'Formato de archivo no permitido'},415);
+      if(document?!['application/pdf','application/vnd.openxmlformats-officedocument.wordprocessingml.document','application/vnd.openxmlformats-officedocument.presentationml.presentation'].includes(contentType):!contentType.startsWith('audio/'))return json({detail:'Formato de archivo no permitido'},415);
       try{
         const upstream=await fetch(s.origin+(document?'/v1/documents/extract':'/v1/audio/transcriptions'),{method:'POST',headers:{'Authorization':'Bearer '+s.key,'Content-Type':contentType},body:audio,signal:AbortSignal.timeout(document?55000:180000),redirect:'manual'});
         const content=await upstream.text();
@@ -160,13 +166,16 @@ export class KaggleEngine {
     if(existing&&['starting','ready','stopping','unknown'].includes(existing.phase))return publicState(existing);
     const profile=template.profile||'chat';
     if(!Object.hasOwn(profiles,profile))throw Error('Perfil desconocido');
+    const pool=profile.toUpperCase();const poolToken=this.env['KAGGLE_API_TOKEN_'+pool],poolKernel=this.env['KAGGLE_KERNEL_'+pool];
+    if(Boolean(poolToken)!==Boolean(poolKernel))throw Error('La cuenta de este especialista necesita token y notebook propios.');
+    const kernel=poolKernel||this.env.KAGGLE_KERNEL;
     const runId=crypto.randomUUID(),key=crypto.randomUUID()+crypto.randomUUID();
-    const s={runId,key,profile,phase:'starting',message:'Kaggle está en cola o preparando modelos. Puede tardar varios minutos.',startedAt:Date.now(),lastSeen:0,models:[]};
+    const s={runId,key,profile,kernel,pool:poolToken?pool:null,phase:'starting',message:'Kaggle está en cola o preparando modelos. Puede tardar varios minutos.',startedAt:Date.now(),lastSeen:0,models:[]};
     await this.ctx.storage.put('session',s);
     const config={runId,key,profile,callback:this.env.APP_ORIGIN+'/api/internal/heartbeat'};
     const encoded=btoa(JSON.stringify(config));
     const source=`import base64,json\nRUN_CONFIG=json.loads(base64.b64decode('${encoded}'))\nROUTER_SOURCE=${JSON.stringify(template.router||router)}\nMEDIA_SOURCE=${JSON.stringify(template.media||media)}\n`+(template.runner||runner);
-    const [owner,slug]=this.env.KAGGLE_KERNEL.split('/');
+    const [owner,slug]=kernel.split('/');
     const timeout=Math.min(10800,Math.max(600,Number(this.env.SESSION_TIMEOUT_SECONDS)||3600));
     try{
       const saved=await this.kaggle('SaveKernel',{slug:`${owner}/${slug}`,newTitle:slug,text:source,language:'python',kernelType:'script',isPrivate:true,enableGpu:true,enableInternet:true,machineShape:'NvidiaTeslaT4',datasetDataSources:profiles[profile].datasets,sessionTimeoutSeconds:timeout,kernelExecutionType:'SAVE_AND_RUN_ALL'});
@@ -206,7 +215,7 @@ export class KaggleEngine {
     const s=await this.ctx.storage.get('session');
     if(s?.phase==='ready'&&Date.now()-s.lastSeen>120000){s.phase='error';s.message='Se perdió la conexión con la sesión de Kaggle';await this.ctx.storage.put('session',s)}
     if(s?.version&&['starting','unknown','stopping'].includes(s.phase)&&Date.now()-(s.lastPoll||0)>20000){
-      const observedPhase=s.phase;s.lastPoll=Date.now();const [userName,kernelSlug]=this.env.KAGGLE_KERNEL.split('/');
+      const observedPhase=s.phase;s.lastPoll=Date.now();const [userName,kernelSlug]=(s.kernel||this.env.KAGGLE_KERNEL).split('/');
       try{
         const result=await this.kaggle('GetKernelSessionStatus',{userName,kernelSlug,...(s.version?{versionLabel:`v${s.version}`}:{})});
         if(['ERROR','COMPLETE','CANCEL_ACKNOWLEDGED','NEW_SCRIPT'].includes(result.status)){
