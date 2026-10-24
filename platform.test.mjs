@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {platform,seal,unseal,bridgeOrigin} from './platform.js';
 import worker from './worker.js';
 import {issueSession} from './security.js';
+import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
 
 function setup(){
  const data=new Map(),ctx={storage:{get:async k=>structuredClone(data.get(k)),put:async(k,v)=>data.set(k,structuredClone(v)),delete:async k=>data.delete(k)},blockConcurrencyWhile:fn=>fn()};
@@ -70,4 +72,22 @@ test('inference credential cannot register agents and bridge credential cannot r
  assert.equal((await worker.fetch(req('/api/internal/llm/chat/completions','bridge-only'),env)).status,401);
  assert.equal((await worker.fetch(req('/api/internal/agents/heartbeat','bridge-only'),env)).status,200);
  assert.equal((await worker.fetch(req('/api/internal/llm/chat/completions','model-only'),env)).status,200);
+});
+
+test('voice WebSocket preserves upgrade and authenticates only to configured Oracle origin',async()=>{
+ const {ctx,env}=setup();Object.assign(env,{AGENT_BRIDGE_URL:'https://agents.example.com',AGENT_BRIDGE_TOKEN:'private-bridge'});
+ const original=globalThis.fetch;
+ try{globalThis.fetch=async(url,options)=>{assert.equal(url,'https://agents.example.com/v1/voice/ws');assert.equal(options.headers.Upgrade,'websocket');assert.equal(options.headers.Authorization,'Bearer private-bridge');return new Response('upgraded')};
+ const req=new Request(env.APP_ORIGIN+'/api/voice/ws',{headers:{Upgrade:'websocket'}});
+ assert.equal(await(await platform(req,ctx,env)).text(),'upgraded');
+ assert.equal((await platform(new Request(req.url),ctx,env)).status,426);
+ }finally{globalThis.fetch=original}
+});
+
+test('microphone worklet resamples and clips PCM without emitting speaker audio',()=>{
+ let Processor;const packets=[];
+ const context=vm.createContext({sampleRate:48000,AudioWorkletProcessor:class{constructor(){this.port={postMessage:buffer=>packets.push(buffer)}}},registerProcessor:(name,type)=>{assert.equal(name,'jarvis-pcm');Processor=type}});
+ vm.runInContext(readFileSync(new URL('./voice-capture.js',import.meta.url),'utf8'),context);
+ const capture=new Processor();capture.process([[new Float32Array(960).fill(2)]]);
+ assert.equal(packets.length,1);assert.equal(new Int16Array(packets[0]).length,320);assert.ok([...new Int16Array(packets[0])].every(x=>x===32767));
 });

@@ -154,3 +154,18 @@ and OAuth applications must still be validated independently.
 On Ubuntu 24.04 the executable-scoped `oracle/jarvis-chromium.apparmor` profile
 permits Chromium to create its sandbox namespace. No global sandbox restriction
 is disabled. Playwright installs Chromium under the jarvis account's cache.
+
+### Voice transport update
+
+External WebRTC signalling succeeded but the UDP media connection did not
+connect. The frontend now uses authenticated WebSocket PCM audio through the
+existing Worker and Oracle tunnel (16 kHz microphone input / 24 kHz playback).
+The browser audio worklet emits bounded 20 ms packets; closing the panel stops
+the microphone and playback. An external synthetic WebSocket test received
+status/ready and sent PCM successfully. A full spoken conversation still needs
+verification. WebRTC remains an optional backend transport.
+
+The browser-agent smoke run returned content unrelated to its requested
+example.com task. Browser/coding results are therefore marked for review;
+explicit URL tasks restrict the browser to those hostnames. Successful process
+completion is not evidence that the model achieved the user's objective.

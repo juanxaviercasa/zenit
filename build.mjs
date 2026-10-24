@@ -15,3 +15,5 @@ await mkdir('public',{recursive:true});await copyFile('index.html','public/index
 
 execFileSync(process.execPath,['--check','workspace.js'],{stdio:'inherit'});
 await copyFile('workspace.js','public/workspace.js');
+
+await copyFile('voice-capture.js','public/voice-capture.js');

@@ -14,6 +14,10 @@ export function bridgeOrigin(env){const u=new URL(env.AGENT_BRIDGE_URL);if(u.pro
 export async function bridge(request,env,path){
  if(!env.AGENT_BRIDGE_URL||!env.AGENT_BRIDGE_TOKEN)return reply({detail:'Falta instalar y conectar el servicio de Oracle.'},503);
  const url=bridgeOrigin(env)+path;
+ if(path==='/v1/voice/ws'){
+  if(request.headers.get('Upgrade')?.toLowerCase()!=='websocket')return reply({detail:'Se requiere WebSocket'},426);
+  return fetch(url,{headers:{Authorization:'Bearer '+env.AGENT_BRIDGE_TOKEN,Upgrade:'websocket',Origin:env.APP_ORIGIN},redirect:'manual'});
+ }
  const response=await fetch(url,{method:request.method,headers:{Authorization:'Bearer '+env.AGENT_BRIDGE_TOKEN,'Content-Type':'application/json'},body:request.method==='GET'?undefined:JSON.stringify(await readBody(request)),redirect:'manual',signal:AbortSignal.timeout(25000)});
  if(response.status>=300&&response.status<400)return reply({detail:'El servicio no debe redirigir peticiones.'},502);
  if(path.endsWith('/artifact')&&response.ok){if(response.headers.get('content-type')!=='application/zip')return reply({detail:'Formato de archivo inesperado'},502);return new Response(response.body,{headers:{'Content-Type':'application/zip','Content-Disposition':'attachment; filename="jarvis-project.zip"','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}})}
@@ -74,6 +78,7 @@ export async function platform(request,ctx,env){
   if(path==='/api/agents/health'&&method==='GET')return bridge(request,env,'/health');
   if(/^\/api\/tasks(?:\/[a-f0-9-]{36}(?:\/(?:cancel|artifact))?)?$/.test(path)&&['GET','POST'].includes(method))return bridge(request,env,path.replace('/api','/v1'));
   if(path==='/api/voice/offer'&&method==='POST')return bridge(request,env,'/v1/voice/offer');
+  if(path==='/api/voice/ws'&&method==='GET')return bridge(request,env,'/v1/voice/ws');
   if(path==='/api/semantic-memory/search'&&method==='POST')return bridge(request,env,'/v1/memory/search');
   if(path==='/api/semantic-memory'&&method==='POST')return bridge(request,env,'/v1/memory');
   return reply({detail:'Ruta de espacio de trabajo desconocida'},404);
@@ -81,6 +86,6 @@ export async function platform(request,ctx,env){
 }
 async function connectorToken(id,store,env){
  const saved=await store.get('connector:'+id);if(!saved)return null;let token=await unseal(saved,env.SESSION_SECRET);
- if(token.expiresAt>Date.now()+60000)return token.access_token;if(id!=='drive'||!token.refresh_token)return null;
- const res=await fetch(providers.drive.token,{method:'POST',body:new URLSearchParams({grant_type:'refresh_token',refresh_token:token.refresh_token,client_id:env.GOOGLE_CLIENT_ID,client_secret:env.GOOGLE_CLIENT_SECRET}),redirect:'error',signal:AbortSignal.timeout(20000)});const b=await res.json();if(!res.ok||!b.access_token)return null;token={...token,...b,expiresAt:Date.now()+b.expires_in*1000};await store.put('connector:'+id,await seal(token,env.SESSION_SECRET));return token.access_token;
+ if(token.expiresAt>Date.now()+60000)return token.access_token;if(!token.refresh_token)return null;const provider=providers[id];
+ const res=await fetch(provider.token,{method:'POST',headers:{Accept:'application/json'},body:new URLSearchParams({grant_type:'refresh_token',refresh_token:token.refresh_token,client_id:env[provider.prefix+'_CLIENT_ID'],client_secret:env[provider.prefix+'_CLIENT_SECRET']}),redirect:'error',signal:AbortSignal.timeout(20000)});const b=await res.json();if(!res.ok||!b.access_token)return null;token={...token,...b,expiresAt:Date.now()+b.expires_in*1000};await store.put('connector:'+id,await seal(token,env.SESSION_SECRET));return token.access_token;
 }

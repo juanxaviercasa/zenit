@@ -8,7 +8,7 @@
  document.body.append(dialog);
  const style=document.createElement('style');style.textContent=`#workspaceDialog{width:min(900px,95vw);max-width:900px;max-height:90dvh;overflow:auto}#workspaceDialog p{line-height:1.6;color:#b5c3bc}#workspaceDialog input,#workspaceDialog textarea{display:block;width:100%;border:1px solid #43534b;border-radius:8px;padding:12px;margin:12px 0;background:#111719;color:#fff}#workspaceDialog input[type=checkbox]{display:inline;width:auto;margin:0 8px 0 0}#workspaceDialog textarea{min-height:110px}.workspace-heading,.workspace-tabs,.workspace-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.workspace-heading{justify-content:space-between}.workspace-tabs{padding:12px 0;border-bottom:1px solid #35433a}.workspace-tabs button[aria-current=true]{background:#34483a}.workspace-card{border:1px solid #35433a;border-radius:12px;padding:16px;margin-top:14px}.workspace-card h3{margin-top:0}.workspace-card pre{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.6 system-ui}.workspace-card small{color:#a7b8ae}.workspace-card a{display:block;margin:10px 0}#workspaceNotice{color:#dfc49d!important}#workspaceButton{font-size:12px}`;document.head.append(style);
  const button=document.createElement('button');button.id='workspaceButton';button.type='button';button.textContent='Espacio de trabajo';$('.tool-row').append(button);
- let tab='projects',timer=null,workspace=null,voicePeer=null,voiceStream=null,voiceAudio=null,voiceStarting=false;
+ let tab='projects',timer=null,workspace=null,voicePeer=null,voiceStream=null,voiceAudio=null,voiceStarting=false,voiceSocket=null,voiceContext=null,voiceNode=null,voiceSources=new Set(),voiceNext=0; 
  async function api(path,options={}){const res=await fetch(path,{...options,headers:{'Content-Type':'application/json',...options.headers}});const data=await res.json();if(!res.ok)throw Error(data.detail||'No se pudo completar la operación');return data}
  function notice(message){$('#workspaceNotice').textContent=message}
  function node(tag,text){const el=document.createElement(tag);el.textContent=text;return el}
@@ -54,19 +54,30 @@
  }
  async function voice(){
   const section=card('Hablar con JARVIS','Conversación de audio mediante Pipecat: Whisper reconoce tu voz, tu modelo de Kaggle responde y Kokoro genera la voz. El audio no se guarda como archivo.');
-  section.append(node('p','Necesita el servicio de Oracle activo, el perfil de conversación encendido en Kaggle y acceso de red WebRTC. El modelo responde por turnos; la primera respuesta puede tardar en cargar.'));
+  section.append(node('p','Necesita el servicio de Oracle activo, el perfil de conversación encendido en Kaggle y el servicio de voz activo. El modelo responde por turnos; la primera respuesta puede tardar en cargar.'));
   section.append(action('Iniciar conversación por voz',startVoice),action('Terminar llamada',()=>{stopVoice();notice('Llamada terminada.')}));
   if(voicePeer)section.append(node('p','Hay una llamada iniciada. Puedes terminarla aquí o cerrar este panel.'));
  }
- function stopVoice(){voicePeer?.close();voicePeer=null;voiceStream?.getTracks().forEach(t=>t.stop());voiceStream=null;if(voiceAudio){voiceAudio.srcObject=null;voiceAudio.remove();voiceAudio=null}}
+ function stopVoice(){voicePeer?.close();voicePeer=null;const socket=voiceSocket;voiceSocket=null;socket?.close();voiceNode?.disconnect();voiceNode=null;voiceStream?.getTracks().forEach(t=>t.stop());voiceStream=null;for(const source of voiceSources){try{source.stop()}catch{}}voiceSources.clear();voiceContext?.close().catch(()=>{});voiceContext=null;voiceNext=0;if(voiceAudio){voiceAudio.remove();voiceAudio=null}}
  async function startVoice(){
-  if(voicePeer||voiceStarting)return;voiceStarting=true;
-  try{const health=await api('/api/agents/health');if(!health.voiceEnabled)throw Error('Activa y verifica Pipecat en Oracle antes de iniciar la llamada.');const status=await api('/api/status');if(status.phase!=='ready'||status.profile!=='chat')throw Error('Enciende Conversación y código en Kaggle antes de llamar.');
-   voiceStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}});voicePeer=new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'}]});const peer=voicePeer;
-   for(const track of voiceStream.getTracks())peer.addTrack(track,voiceStream);peer.createDataChannel('data');voiceAudio=document.createElement('audio');voiceAudio.autoplay=true;voiceAudio.controls=true;dialog.append(voiceAudio);peer.ontrack=e=>{voiceAudio.srcObject=e.streams[0]||new MediaStream([e.track]);voiceAudio.play().catch(()=>notice('Pulsa reproducir en el control de audio para escuchar.'))};
-   peer.onconnectionstatechange=()=>{notice('Voz: '+peer.connectionState);if(['failed','closed'].includes(peer.connectionState))stopVoice()};
-   await peer.setLocalDescription(await peer.createOffer());if(peer.iceGatheringState!=='complete')await new Promise((resolve,reject)=>{const timeout=setTimeout(()=>{peer.removeEventListener('icegatheringstatechange',changed);reject(Error('No se pudo preparar la conexión WebRTC.'))},12000);function changed(){if(peer.iceGatheringState==='complete'){clearTimeout(timeout);peer.removeEventListener('icegatheringstatechange',changed);resolve()}}peer.addEventListener('icegatheringstatechange',changed)});
-   const answer=await api('/api/voice/offer',{method:'POST',body:JSON.stringify({sdp:peer.localDescription.sdp,type:'offer'})});await peer.setRemoteDescription({sdp:answer.sdp,type:answer.type});notice('Conectando audio con Oracle…');
+  if(voiceSocket||voiceStarting)return;voiceStarting=true;
+  try{
+   const health=await api('/api/agents/health');if(!health.voiceEnabled)throw Error('Activa Pipecat en Oracle antes de iniciar la llamada.');
+   const status=await api('/api/status');if(status.phase!=='ready'||status.profile!=='chat')throw Error('Enciende Conversación y código en Kaggle antes de llamar.');
+   voiceStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}});
+   voiceContext=new AudioContext({sampleRate:16000});await voiceContext.resume();await voiceContext.audioWorklet.addModule('/voice-capture.js');
+   const socket=new WebSocket(location.origin.replace(/^http/,'ws')+'/api/voice/ws');voiceSocket=socket;socket.binaryType='arraybuffer';
+   let listening=false;
+   socket.onmessage=e=>{
+    if(socket!==voiceSocket)return;
+    if(typeof e.data==='string'){const event=JSON.parse(e.data);if(event.type==='ready'){listening=true;notice('JARVIS está escuchando. Puedes hablar.')}else if(event.type==='status')notice(event.text);else if(event.type==='interrupt'){for(const source of voiceSources){try{source.stop()}catch{}}voiceSources.clear();voiceNext=0}return}
+    if(!voiceContext)return;const pcm=new Int16Array(e.data),buffer=voiceContext.createBuffer(1,pcm.length,24000),channel=buffer.getChannelData(0);for(let i=0;i<pcm.length;i++)channel[i]=pcm[i]/32768;
+    const source=voiceContext.createBufferSource();source.buffer=buffer;source.connect(voiceContext.destination);voiceSources.add(source);source.onended=()=>voiceSources.delete(source);voiceNext=Math.max(voiceNext,voiceContext.currentTime);if(voiceNext-voiceContext.currentTime>8){source.disconnect();voiceSources.delete(source);return}source.start(voiceNext);voiceNext+=buffer.duration;
+   };
+   await new Promise((resolve,reject)=>{socket.onopen=resolve;socket.onerror=()=>reject(Error('No se pudo conectar el audio con Oracle.'));socket.onclose=()=>reject(Error('El servicio cerró la conexión de voz.'))});
+   if(socket!==voiceSocket)return;
+   socket.onclose=()=>{stopVoice();notice('Llamada terminada.')};socket.onerror=()=>{stopVoice();notice('Se perdió la conexión de audio.')};
+   const input=voiceContext.createMediaStreamSource(voiceStream);voiceNode=new AudioWorkletNode(voiceContext,'jarvis-pcm');voiceNode.port.onmessage=e=>{if(listening&&socket.readyState===WebSocket.OPEN&&socket.bufferedAmount<64000)socket.send(e.data)};input.connect(voiceNode);voiceNode.connect(voiceContext.destination);notice('Preparando la voz en Oracle…');
   }catch(e){stopVoice();throw e}finally{voiceStarting=false}
  }
  window.addEventListener('pagehide',stopVoice);

@@ -39,6 +39,7 @@ export default {
       if(path==='/api/login'&&request.method==='POST')return engine.fetch(request);
       if(path==='/api/logout'&&request.method==='POST')return json({ok:true},200,{'Set-Cookie':'jarvis_session=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0'});
       if(!await validSession(request.headers.get('Cookie'),env.SESSION_SECRET))return json({detail:'Inicia sesión para controlar tu IA'},401);
+      if(path==='/api/voice/ws'&&request.headers.get('Origin')!==u.origin)return json({detail:'Origen no autorizado'},403);
       if((path==='/api/tasks'||path==='/api/voice/offer')&&request.method==='POST'){
         const state=await (await engine.fetch(new Request(u.origin+'/api/status'))).json();
         if(state.phase!=='ready'||state.profile!=='chat')return json({detail:'Espera a que Conversación y código esté conectado en Kaggle.'},409);
