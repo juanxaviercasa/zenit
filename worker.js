@@ -110,7 +110,9 @@ export class KaggleEngine {
       const origin=tunnelOrigin(b.origin);
       if(!Array.isArray(b.models)||!b.models.length||b.models.some(m=>typeof m!=='string'))return json({detail:'Faltan modelos'},400);
       // Verify actual reachability before advertising a ready engine.
-      const health=await fetch(origin+'/health',{headers:{'Authorization':'Bearer '+s.key},signal:AbortSignal.timeout(8000),redirect:'error'});
+      let health;
+      try{health=await fetch(origin+'/health',{headers:{'Authorization':'Bearer '+s.key},signal:AbortSignal.timeout(8000),redirect:'error'})}
+      catch{return json({detail:'El túnel está propagándose. Reintenta el registro.'},503)}
       if(!health.ok)return json({detail:'El túnel aún no está preparado'},503);
       s.phase='ready';s.origin=origin;s.models=b.models;s.message='Kaggle conectado';s.lastSeen=Date.now();
     }else if(b.phase==='error'){s.phase='error';s.message=String(b.message||'El notebook no pudo arrancar').slice(0,300)}
