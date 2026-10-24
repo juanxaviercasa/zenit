@@ -156,7 +156,7 @@ $('#files').onchange=async()=>{
  $('#files').value='';syncTools();
 };
 function renderMedia(el,media){
- const note=document.createElement('p');note.className='media-meta';note.textContent=media.status==='completed'?'Generado · semilla '+media.seed:media.status==='error'?(media.error||'La generación falló'):'Generando… Puedes dejar esta conversación abierta.';el.append(note);
+ const note=document.createElement('p');note.className='media-meta';note.textContent=media.status==='completed'?'Generado · semilla '+media.seed:media.status==='error'?(media.error||'La generación falló'):(media.stage||'Generando… Puedes dejar esta conversación abierta.')+(media.progress!=null?' · '+media.progress+'%':'');el.append(note);
  if(media.status!=='completed')return;
  const url=mediaCache.get(media.id);
  if(url){const asset=document.createElement(media.kind==='image'?'img':'video');asset.className='media-result';asset.src=url;if(media.kind==='image')asset.alt='Imagen generada por FLUX';else asset.controls=true;const download=document.createElement('a');download.href=url;download.download='jarvis-'+media.id+(media.kind==='image'?'.png':'.mp4');download.textContent='Descargar '+(media.kind==='image'?'imagen':'video');el.append(asset,download)}
@@ -165,9 +165,9 @@ function renderMedia(el,media){
 async function cacheMedia(media){if(mediaCache.has(media.id))return;if(!ready||engineStartedAt!==media.session)throw Error('Ese resultado pertenecía a una sesión anterior. Los resultados deben descargarse antes de apagar la IA.');const res=await fetch('/api/media/jobs/'+media.id+'/result');if(!res.ok)throw Error('El resultado ya no está disponible en Kaggle.');const blob=await res.blob();mediaCache.set(media.id,URL.createObjectURL(blob))}
 async function waitForMedia(c,m,signal){
  while(!signal.aborted){
-  const job=await api('/api/media/jobs/'+m.media.id,{signal});m.media={...m.media,...job};save();if(current===c)render();
+  let job;try{job=await api('/api/media/jobs/'+m.media.id,{signal})}catch(e){if(!signal.aborted){m.media.status='error';m.media.error=e.message;save();if(current===c)render()}throw e}m.media={...m.media,...job};save();if(current===c)render();
   if(job.status==='error')throw Error(job.error||'La generación falló.');
-  if(job.status==='completed'){await cacheMedia(m.media);if(current===c)render();return}
+  if(job.status==='completed'){m.content=job.kind==='image'?'Imagen generada.':'Video generado.';save();await cacheMedia(m.media);if(current===c)render();return}
   await new Promise(resolve=>{const timer=setTimeout(done,4000);function done(){clearTimeout(timer);signal.removeEventListener('abort',done);resolve()}signal.addEventListener('abort',done,{once:true})});
  }
  signal.throwIfAborted();
