@@ -239,6 +239,10 @@ def prepare(command, processes, check_stop):
     # FlashAttention is optional; the native PyTorch attention path works on T4.
     requirements = (wan / 'requirements.txt').read_text().splitlines()
     filtered = ROOT / 'wan-requirements.txt'
-    filtered.write_text('\n'.join(line for line in requirements if not line.strip().startswith('flash_attn')))
+    requirements = [line for line in requirements if not line.strip().startswith('flash_attn')]
+    # Kaggle's current Python 3.13 image cannot install NumPy 1.x wheels.
+    if sys.version_info >= (3, 13):
+        requirements = ['numpy>=2.1' if line.strip().startswith('numpy') else line for line in requirements]
+    filtered.write_text('\n'.join(requirements))
     command([sys.executable, '-m', 'pip', 'install', '-q', '-r', str(filtered)], timeout=900)
     return ['wan22-ti2v-5b']
