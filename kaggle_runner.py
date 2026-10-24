@@ -86,7 +86,7 @@ def wait_http(url, timeout=90, headers=None):
 
 
 try:
-    command([sys.executable, '-m', 'pip', 'install', '-q', 'requests', 'fastapi', 'uvicorn', 'faster-whisper'])
+    command([sys.executable, '-m', 'pip', 'install', '-q', 'requests', 'fastapi', 'uvicorn', 'openai-whisper'])
     threading.Thread(target=report_loop, daemon=True).start()
     import requests
     message = 'Instalando Ollama y el conector de Cloudflare'
@@ -134,8 +134,7 @@ try:
     message = 'Preparando el modelo de voz para dictado'
     command([
         sys.executable, '-c',
-        "from faster_whisper import WhisperModel; "
-        "WhisperModel('base', device='cpu', compute_type='int8')",
+        "import whisper; whisper.load_model('base', device='cpu')",
     ], timeout=900)
     check_stop()
     Path('/kaggle/working/router_server.py').write_text(ROUTER_SOURCE)
