@@ -152,10 +152,9 @@ def transcribe_audio(path):
     global whisper_model
     if whisper_model is None:
         from faster_whisper import WhisperModel
-        try:
-            whisper_model = WhisperModel('base', device='cuda', compute_type='float16')
-        except Exception:
-            whisper_model = WhisperModel('base', device='cpu', compute_type='int8')
+        # CTranslate2's CUDA runtime can terminate the whole router on mismatched
+        # notebook drivers. CPU int8 is slower but keeps chat and transcription stable.
+        whisper_model = WhisperModel('base', device='cpu', compute_type='int8')
     segments, _ = whisper_model.transcribe(path, language='es', vad_filter=True,
                                            beam_size=5, condition_on_previous_text=False)
     return ' '.join(segment.text.strip() for segment in segments if segment.text.strip()).strip()
