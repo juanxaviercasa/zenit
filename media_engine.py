@@ -1,0 +1,219 @@
+"""Private media adapter. Only fixed workflows are accepted; never client code."""
+import asyncio
+import glob
+import json
+import os
+import secrets
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import requests
+from fastapi import FastAPI, Request
+from fastapi.responses import FileResponse, JSONResponse
+
+ROOT = Path('/kaggle/working')
+PROFILE = os.environ.get('JARVIS_PROFILE', 'image')
+COMFY = 'http://127.0.0.1:8188'
+jobs = {}
+tasks = set()
+lock = asyncio.Lock()
+app = FastAPI()
+
+
+@app.middleware('http')
+async def authorize(request: Request, call_next):
+    import hmac
+    key = os.environ.get('JARVIS_ACCESS_KEY', '')
+    if not key or not hmac.compare_digest(request.headers.get('authorization', ''), 'Bearer ' + key):
+        return JSONResponse({'detail': 'Acceso no autorizado'}, status_code=401)
+    response = await call_next(request)
+    response.headers['Cache-Control'] = 'no-store'
+    response.headers['X-Content-Type-Options'] = 'nosniff'
+    return response
+
+
+def find_file(pattern):
+    matches = sorted(glob.glob('/kaggle/input/**/' + pattern, recursive=True))
+    if not matches:
+        raise RuntimeError('Falta un componente del dataset: ' + pattern)
+    return Path(matches[0])
+
+
+def flux_workflow(prompt, seed, size):
+    def node(kind, **inputs):
+        return {'class_type': kind, 'inputs': inputs}
+    return {
+        '1': node('UnetLoaderGGUF', unet_name='flux1-schnell-Q4_K_S.gguf'),
+        '2': node('DualCLIPLoader', clip_name1='clip_l.safetensors', clip_name2='t5xxl_fp8_e4m3fn.safetensors', type='flux', device='cpu'),
+        '3': node('VAELoader', vae_name='ae.safetensors'),
+        '4': node('CLIPTextEncode', text=prompt, clip=['2', 0]),
+        '5': node('ConditioningZeroOut', conditioning=['4', 0]),
+        '6': node('EmptySD3LatentImage', width=size, height=size, batch_size=1),
+        '7': node('KSampler', model=['1', 0], positive=['4', 0], negative=['5', 0], latent_image=['6', 0], seed=seed, steps=4, cfg=1.0, sampler_name='euler', scheduler='simple', denoise=1.0),
+        '8': node('VAEDecode', samples=['7', 0], vae=['3', 0]),
+        '9': node('SaveImage', images=['8', 0], filename_prefix='jarvis'),
+    }
+
+
+def generate_image(job):
+    response = requests.post(COMFY + '/prompt', json={'prompt': flux_workflow(job['prompt'], job['seed'], job['size'])}, timeout=30)
+    response.raise_for_status()
+    result = response.json()
+    if result.get('node_errors') or not result.get('prompt_id'):
+        raise RuntimeError('El motor rechazó el flujo FLUX. Revisa los registros de Kaggle.')
+    prompt_id = result['prompt_id']
+    deadline = time.monotonic() + 1200
+    while time.monotonic() < deadline:
+        response = requests.get(COMFY + '/history/' + prompt_id, timeout=20)
+        response.raise_for_status()
+        record = response.json().get(prompt_id)
+        if record:
+            if record.get('status', {}).get('status_str') == 'error':
+                raise RuntimeError('FLUX no pudo generar. Revisa memoria disponible y registros de Kaggle.')
+            images = record.get('outputs', {}).get('9', {}).get('images', [])
+            if images:
+                image = images[0]
+                response = requests.get(COMFY + '/view', params=image, timeout=60)
+                response.raise_for_status()
+                target = ROOT / ('jarvis-' + job['id'] + '.png')
+                target.write_bytes(response.content)
+                return target
+            if record.get('status', {}).get('completed'):
+                raise RuntimeError('El motor terminó sin una imagen de salida.')
+        time.sleep(2)
+    requests.post(COMFY + '/interrupt', timeout=10)
+    raise RuntimeError('La imagen superó el límite de 20 minutos.')
+
+
+def generate_video(job):
+    checkpoint = find_file('Wan2.2_VAE.pth').parent
+    target = ROOT / ('jarvis-' + job['id'] + '.mp4')
+    args = [sys.executable, 'generate.py', '--task', 'ti2v-5B', '--size', '1280*704',
+            '--ckpt_dir', str(checkpoint), '--offload_model', 'True', '--convert_model_dtype',
+            '--t5_cpu', '--frame_num', '17', '--sample_steps', '20',
+            '--base_seed', str(job['seed']), '--prompt', job['prompt'], '--save_file', str(target)]
+    with open(ROOT / 'video-generation.log', 'w') as log:
+        process = subprocess.Popen(args, cwd=ROOT / 'Wan2.2', stdout=log, stderr=subprocess.STDOUT)
+        try:
+            code = process.wait(timeout=1500)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait()
+            raise RuntimeError('El video superó el límite de 25 minutos.')
+    if code or not target.is_file():
+        raise RuntimeError('Wan no pudo generar en esta T4. Consulta video-generation.log; puede faltar memoria.')
+    return target
+
+
+async def run_job(job):
+    async with lock:
+        job['status'] = 'running'
+        try:
+            path = await asyncio.to_thread(generate_image if PROFILE == 'image' else generate_video, job)
+            job.update(status='completed', path=str(path))
+        except Exception as exc:
+            job.update(status='error', error=str(exc)[:300])
+        job.pop('prompt', None)
+
+
+def public_job(job):
+    return {k: v for k, v in job.items() if k not in ('path', 'prompt')}
+
+
+@app.get('/health')
+def health():
+    if PROFILE == 'image':
+        try:
+            requests.get(COMFY + '/system_stats', timeout=10).raise_for_status()
+        except requests.RequestException:
+            return JSONResponse({'detail': 'El motor de imágenes no responde'}, status_code=503)
+    return {'status': 'ok', 'models': ['flux-schnell' if PROFILE == 'image' else 'wan22-ti2v-5b']}
+
+
+@app.post('/v1/media/jobs')
+async def create_job(request: Request):
+    raw = await request.body()
+    if len(raw) > 20000:
+        return JSONResponse({'detail': 'Petición demasiado grande'}, status_code=413)
+    try:
+        body = json.loads(raw)
+        prompt = body['prompt'].strip()
+        if not prompt or len(prompt) > 4000:
+            raise ValueError()
+        size = int(body.get('size', 512))
+        if size not in (512, 768):
+            raise ValueError()
+        seed = int(body.get('seed', secrets.randbelow(2**32)))
+        if not 0 <= seed < 2**32:
+            raise ValueError()
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return JSONResponse({'detail': 'Descripción, tamaño o semilla inválidos'}, status_code=400)
+    if any(j['status'] in ('queued', 'running') for j in jobs.values()):
+        return JSONResponse({'detail': 'Ya hay una generación en curso'}, status_code=429)
+    if len(jobs) >= 20:
+        return JSONResponse({'detail': 'Límite de 20 generaciones por sesión. Descarga los resultados y reinicia la IA.'}, status_code=429)
+    job = {'id': secrets.token_hex(16), 'kind': PROFILE, 'status': 'queued', 'prompt': prompt, 'seed': seed, 'size': size, 'createdAt': int(time.time()*1000)}
+    jobs[job['id']] = job
+    task = asyncio.create_task(run_job(job))
+    tasks.add(task)
+    task.add_done_callback(tasks.discard)
+    return JSONResponse(public_job(job), status_code=202)
+
+
+@app.get('/v1/media/jobs/{job_id}')
+def get_job(job_id: str):
+    job = jobs.get(job_id)
+    return public_job(job) if job else JSONResponse({'detail': 'Trabajo no disponible en esta sesión'}, status_code=404)
+
+
+@app.get('/v1/media/jobs/{job_id}/result')
+def result(job_id: str):
+    job = jobs.get(job_id)
+    if not job or job['status'] != 'completed':
+        return JSONResponse({'detail': 'El resultado todavía no está disponible'}, status_code=404)
+    return FileResponse(job['path'], media_type='image/png' if PROFILE == 'image' else 'video/mp4',
+                        filename='jarvis-' + job_id + ('.png' if PROFILE == 'image' else '.mp4'))
+
+
+def prepare(command, processes, check_stop):
+    """Called by the bootstrap; all third-party engines listen on loopback only."""
+    if PROFILE == 'image':
+        comfy = ROOT / 'ComfyUI'
+        command(['git', 'clone', 'https://github.com/comfyanonymous/ComfyUI.git', str(comfy)])
+        command(['git', '-C', str(comfy), 'checkout', '7cebca52227c63b4180ceed448cbd7ad22903b6d'])
+        command(['git', 'clone', 'https://github.com/city96/ComfyUI-GGUF.git', str(comfy / 'custom_nodes/ComfyUI-GGUF')])
+        command(['git', '-C', str(comfy / 'custom_nodes/ComfyUI-GGUF'), 'checkout', '6ea2651e7df66d7585f6ffee804b20e92fb38b8a'])
+        command([sys.executable, '-m', 'pip', 'install', '-q', '-r', str(comfy / 'requirements.txt'), '-r', str(comfy / 'custom_nodes/ComfyUI-GGUF/requirements.txt')], timeout=900)
+        for folder, name in [('unet', 'flux1-schnell-Q4_K_S.gguf'), ('text_encoders', 'clip_l.safetensors'), ('text_encoders', 't5xxl_fp8_e4m3fn.safetensors'), ('vae', 'ae.safetensors')]:
+            target = comfy / 'models' / folder / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.symlink_to(find_file(name))
+        log = open(ROOT / 'comfy.log', 'w')
+        processes.append(subprocess.Popen([sys.executable, 'main.py', '--listen', '127.0.0.1', '--port', '8188', '--lowvram', '--disable-auto-launch', '--preview-method', 'none'], cwd=comfy, stdout=log, stderr=subprocess.STDOUT, start_new_session=True))
+        for _ in range(180):
+            check_stop()
+            if processes[-1].poll() is not None:
+                raise RuntimeError('ComfyUI no pudo iniciar. Consulta comfy.log')
+            try:
+                response = requests.get(COMFY + '/object_info', timeout=5)
+                response.raise_for_status()
+                info = response.json()
+                required = {node['class_type'] for node in flux_workflow('test', 1, 512).values()}
+                if not required.issubset(info):
+                    raise RuntimeError('Faltan nodos de ComfyUI: ' + ', '.join(required - set(info)))
+                return ['flux-schnell']
+            except requests.RequestException:
+                time.sleep(2)
+        raise RuntimeError('ComfyUI no respondió durante el arranque')
+    wan = ROOT / 'Wan2.2'
+    find_file('Wan2.2_VAE.pth')
+    command(['git', 'clone', 'https://github.com/Wan-Video/Wan2.2.git', str(wan)])
+    command(['git', '-C', str(wan), 'checkout', '1ea34ff48f87168174e12956e200b1d908b1c5ff'])
+    # FlashAttention is optional; the native PyTorch attention path works on T4.
+    requirements = (wan / 'requirements.txt').read_text().splitlines()
+    filtered = ROOT / 'wan-requirements.txt'
+    filtered.write_text('\n'.join(line for line in requirements if not line.strip().startswith('flash_attn')))
+    command([sys.executable, '-m', 'pip', 'install', '-q', '-r', str(filtered)], timeout=900)
+    return ['wan22-ti2v-5b']
