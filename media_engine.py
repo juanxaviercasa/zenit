@@ -125,21 +125,107 @@ def update_flux_progress(job):
 def generate_video(job):
     checkpoint = find_file('Wan2.2_VAE.pth').parent
     target = ROOT / ('jarvis-' + job['id'] + '.mp4')
-    args = [sys.executable, 'generate.py', '--task', 'ti2v-5B', '--size', '1280*704',
+    launch = "import sys; sys.path.insert(0, '/kaggle/working'); from media_engine import configure_wan; configure_wan(); import runpy; runpy.run_path('generate.py', run_name='__main__')"
+    args = [sys.executable, '-c', launch, '--task', 'ti2v-5B', '--size', '640*384',
             '--ckpt_dir', str(checkpoint), '--offload_model', 'True', '--convert_model_dtype',
             '--t5_cpu', '--frame_num', '17', '--sample_steps', '20',
             '--base_seed', str(job['seed']), '--prompt', job['prompt'], '--save_file', str(target)]
     with open(ROOT / 'video-generation.log', 'w') as log:
+        job['stage'] = 'Cargando Wan y preparando la descripción'
         process = subprocess.Popen(args, cwd=ROOT / 'Wan2.2', stdout=log, stderr=subprocess.STDOUT)
         try:
-            code = process.wait(timeout=1500)
-        except subprocess.TimeoutExpired:
+            deadline = time.monotonic() + 1500
+            while process.poll() is None and time.monotonic() < deadline:
+                update_video_progress(job)
+                time.sleep(2)
+            if process.poll() is None:
+                raise TimeoutError()
+            code = process.returncode
+        except TimeoutError:
             process.kill()
             process.wait()
             raise RuntimeError('El video superó el límite de 25 minutos.')
     if code or not target.is_file():
         raise RuntimeError('Wan no pudo generar en esta T4. Consulta video-generation.log; puede faltar memoria.')
     return target
+
+
+def update_video_progress(job):
+    try:
+        path = ROOT / 'video-generation.log'
+        with path.open('rb') as source:
+            source.seek(max(0, path.stat().st_size - 12000))
+            tail = source.read(12000).decode('utf8', errors='replace')
+        steps = re.findall(r'(\d+)%[^\r\n]*?(\d+)/(\d+)\s*\[', tail)
+        if steps:
+            percent, step, total = map(int, steps[-1])
+            job.update(progress=min(99, percent), stage=f'Video: paso {step} de {total}')
+        elif 'Creating WanModel' in tail:
+            job['stage'] = 'Cargando los pesos de Wan'
+        elif 'Generating video' in tail:
+            job['stage'] = 'Preparando los fotogramas'
+    except OSError:
+        pass
+
+
+def t4_attention(q, k, v, q_lens=None, k_lens=None, dropout_p=0.,
+                 softmax_scale=None, q_scale=None, causal=False,
+                 window_size=(-1, -1), **unused):
+    """Exact SDPA attention in bounded query blocks; no FlashAttention dependency."""
+    import torch
+    import torch.nn.functional as functional
+    if window_size != (-1, -1) or causal:
+        raise ValueError('Este adaptador Wan acepta únicamente atención global no causal')
+    out_dtype = q.dtype
+    dtype = torch.float16 if q.device.type == 'cuda' else torch.float32
+    query = q.to(dtype).transpose(1, 2)
+    key = k.to(dtype).transpose(1, 2)
+    value = v.to(dtype).transpose(1, 2)
+    if q_scale is not None:
+        query = query * q_scale
+    mask = None
+    if k_lens is not None:
+        mask = torch.arange(k.shape[1], device=k.device)[None, :] < k_lens.to(k.device)[:, None]
+        mask = mask[:, None, None, :]
+    output = torch.empty((q.shape[0], q.shape[2], q.shape[1], v.shape[-1]), device=q.device, dtype=dtype)
+    for start in range(0, q.shape[1], 128):
+        output[:, :, start:start+128] = functional.scaled_dot_product_attention(
+            query[:, :, start:start+128], key, value, attn_mask=mask,
+            dropout_p=dropout_p, is_causal=False, scale=softmax_scale)
+    output = output.transpose(1, 2)
+    if q_lens is not None:
+        valid = torch.arange(q.shape[1], device=q.device)[None, :] < q_lens.to(q.device)[:, None]
+        output = output * valid[:, :, None, None]
+    return output.to(out_dtype)
+
+
+def configure_wan():
+    import torch
+    # Installed FlashAttention wheels can target newer GPUs than Kaggle's T4.
+    sys.modules['flash_attn'] = None
+    sys.modules['flash_attn_interface'] = None
+    sys.path.insert(0, str(ROOT / 'Wan2.2'))
+    import wan.modules.model as model_module
+    from wan.configs import WAN_CONFIGS, SIZE_CONFIGS, SUPPORTED_SIZES, MAX_AREA_CONFIGS
+    model_module.flash_attention = t4_attention
+    torch.set_num_threads(4)
+    WAN_CONFIGS['ti2v-5B'].param_dtype = torch.float16
+    SIZE_CONFIGS['640*384'] = (640, 384)
+    MAX_AREA_CONFIGS['640*384'] = 640 * 384
+    SUPPORTED_SIZES['ti2v-5B'] = (*SUPPORTED_SIZES['ti2v-5B'], '640*384')
+    original = model_module.WanModel.from_pretrained
+    def load_model(cls, *args, **kwargs):
+        kwargs.setdefault('torch_dtype', torch.float16)
+        kwargs.setdefault('low_cpu_mem_usage', True)
+        return original(*args, **kwargs)
+    model_module.WanModel.from_pretrained = classmethod(load_model)
+    # Verify chunk boundaries and padding before loading the large checkpoints.
+    q, k, v = [torch.randn(2, n, 2, 16) for n in (260, 11, 11)]
+    lengths = torch.tensor([11, 7])
+    mask = (torch.arange(11)[None, :] < lengths[:, None])[:, None, None, :]
+    expected = torch.nn.functional.scaled_dot_product_attention(q.transpose(1, 2), k.transpose(1, 2), v.transpose(1, 2), attn_mask=mask).transpose(1, 2)
+    torch.testing.assert_close(t4_attention(q, k, v, k_lens=lengths), expected, rtol=1e-4, atol=1e-5)
+    print('JARVIS Wan: atención por bloques comprobada; FP16 y 640x384 preparados.', flush=True)
 
 
 async def run_job(job):
@@ -285,4 +371,5 @@ def prepare(command, processes, check_stop):
         requirements = ['numpy>=2.1' if line.strip().startswith('numpy') else line for line in requirements]
     filtered.write_text('\n'.join(requirements))
     command([sys.executable, '-m', 'pip', 'install', '-q', '-r', str(filtered)], timeout=900)
+    command([sys.executable, '-c', "import sys; sys.path.insert(0, '/kaggle/working'); from media_engine import configure_wan; configure_wan()"], timeout=180)
     return ['wan22-ti2v-5b']
