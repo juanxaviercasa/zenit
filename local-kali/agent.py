@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Outbound-only JARVIS connector. Every command needs local TTY approval."""
+"""Outbound-only JARVIS connector. Session policy with local approval fallback."""
 import argparse
 import getpass
 import json
@@ -86,7 +86,7 @@ class Client:
         request = urllib.request.Request(self.origin + '/api/local/agent/' + route,
             data=None if body is None else json.dumps(body).encode(),
             headers={'Authorization': 'Bearer ' + self.token, 'Origin': self.origin,
-                     'X-Jarvis-Agent': 'local-kali/1', 'User-Agent': 'JARVIS-Local/1', 'Content-Type': 'application/json'},
+                     'X-Jarvis-Agent': 'local-kali/2', 'User-Agent': 'JARVIS-Local/1', 'Content-Type': 'application/json'},
             method='GET' if body is None else 'POST')
         try:
             with self.opener.open(request, timeout=20) as response:
@@ -175,6 +175,20 @@ def execute(argv, cwd, timeout):
         process.stderr.close()
 
 
+def requires_approval(job):
+    policy = job.get('policy', {})
+    if not isinstance(policy, dict) or not isinstance(policy.get('expiresAt'), (int, float)):
+        return True
+    if not time.time() * 1000 < policy['expiresAt'] <= time.time() * 1000 + 3601000:
+        return True
+    mode = policy.get('mode')
+    if mode == 'full':
+        return False
+    # Exact metadata commands only. No paths, interpreters, network tools or arbitrary flags.
+    routine = [['pwd'], ['uname', '-s'], ['uname', '-a'], ['whoami'], ['git', 'status', '--short']]
+    return not (mode == 'auto' and job.get('argv') in routine)
+
+
 def process_job(job, root, token, approve=input):
     job_id = str(job.get('id', 'invalid')) if isinstance(job, dict) else 'invalid'
     try:
@@ -188,7 +202,10 @@ def process_job(job, root, token, approve=input):
     print('  Límite:', int(timeout), 's')
     print('  La salida se enviará a tu Worker de JARVIS. Revisa destinos, archivos y argumentos.')
     # The user approves the exact argv shown here. Silence is never consent.
-    answer = approve('Escribe EJECUTAR para aprobar; Enter rechaza: ')
+    needed = requires_approval(job)
+    answer = approve('Escribe EJECUTAR para aprobar; Enter rechaza: ') if needed else 'EJECUTAR'
+    if not needed:
+        print('Autorizado por la política de sesión:', job['policy']['mode'])
     if answer.strip() != 'EJECUTAR':
         return {'id': job_id, 'status': 'denied', 'exitCode': None,
                 'stdout': '', 'stderr': 'La persona rechazó el comando localmente.', 'durationMs': 0}
@@ -227,7 +244,7 @@ def main():
     interval = min(60, max(5, args.poll_seconds))
     audit_path = Path(args.audit).expanduser()
     print('Conector saliente activo para', client.origin, '\nRaíz:', root)
-    print('Cada orden exige aprobación aquí. Ctrl+C desconecta. No se abre ningún puerto local.')
+    print('Política desde JARVIS: solicitar, aprobar rutinas o acceso completo por 1 hora.\nSi no hay autorización vigente, se pide aprobación aquí. Ctrl+C desconecta.')
     while True:
         try:
             data = client.request('poll')

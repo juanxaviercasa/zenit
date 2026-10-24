@@ -1,0 +1,10 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Conectar JARVIS
+Comment=Conecta Kali con JARVIS y aprueba los comandos desde la terminal
+Exec=/home/xavi/.local/share/jarvis-kali/launch.sh
+Icon=utilities-terminal
+Terminal=true
+Categories=Development;
+StartupNotify=false

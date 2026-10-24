@@ -94,3 +94,32 @@ por defecto y la crea si no existe. Puedes pasar otra carpeta como primer argume
 No cambia la política de aprobación. El registro local y la cola del Worker guardan
 los estados; los resultados del comando se conservan en el Worker (hasta 50 trabajos).
 No se ha ejecutado una auditoría ni comandos contra redes o sistemas de terceros.
+
+## Acceso con un clic en este equipo
+
+Se instaló **Conectar JARVIS** en el menú de aplicaciones y en el escritorio.
+Abre una terminal visible, reutiliza el token local y evita abrir dos conectores
+a la vez. Cierra con Ctrl+C. Si el escritorio pide confiar en el lanzador,
+selecciona «Permitir lanzar». No se inicia al arrancar Kali.
+
+Los archivos instalados están en `~/.local/share/jarvis-kali/`. El lanzador
+`.desktop` de esta instalación utiliza rutas de `/home/xavi`; adáptalas para
+otro usuario. La conexión no convierte el navegador en una terminal interactiva:
+cada trabajo sigue sujeto a la aprobación local del agente.
+
+## Política de aprobación (actualización)
+
+El botón «Aprobación · Kali» configura una autorización de una hora en el
+servidor. «Solicitar aprobación» mantiene la confirmación en terminal.
+«Aprobar por mí» omite la confirmación solo para `pwd`, `whoami`, `uname -s`,
+`uname -a` y `git status --short`, con esos argumentos exactos. Otros comandos
+requieren confirmación. «Acceso completo» omite la confirmación para comandos
+que pasen la validación del conector, sin conceder root ni permitir shells.
+El vencimiento vuelve al modo de confirmación; el modo se comprueba al entregar
+cada comando. Cambiarlo no cancela una orden ya entregada: usa Ctrl+C.
+
+El panel permite escribir instrucciones al modelo de texto activo de Kaggle.
+Genera un comando por petición; no implementa un bucle autónomo de herramientas.
+Estos modos se aplican a Kali; los agentes Oracle siguen autorizándose por
+objetivo y no ofrecen todavía aprobación por acción. Reinicia el conector
+tras actualizar el archivo `agent.py`.

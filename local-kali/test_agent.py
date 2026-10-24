@@ -83,5 +83,17 @@ class ConnectorTests(unittest.TestCase):
         self.assertNotIn('secret', agent.redact('Bearer secret'))
 
 
+class PolicyTests(unittest.TestCase):
+    def test_modes_and_expiry(self):
+        import time
+        def job(mode, argv, expires=None):
+            return {'argv':argv, 'policy':{'mode':mode,'expiresAt':expires or time.time()*1000+60000}}
+        self.assertTrue(agent.requires_approval({'argv':['pwd']}))
+        self.assertFalse(agent.requires_approval(job('full',['python3','-c','print(1)'])))
+        self.assertFalse(agent.requires_approval(job('auto',['pwd'])))
+        self.assertTrue(agent.requires_approval(job('auto',['python3','-c','print(1)'])))
+        self.assertTrue(agent.requires_approval(job('full',['pwd'],time.time()*1000-1)))
+        self.assertTrue(agent.requires_approval(job('full',['pwd'],time.time()*1000+7200000)))
+
 if __name__ == '__main__':
     unittest.main()
