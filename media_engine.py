@@ -201,10 +201,18 @@ def t4_attention(q, k, v, q_lens=None, k_lens=None, dropout_p=0.,
 
 def configure_wan():
     import torch
+    import types
     # Installed FlashAttention wheels can target newer GPUs than Kaggle's T4.
     sys.modules['flash_attn'] = None
     sys.modules['flash_attn_interface'] = None
     sys.path.insert(0, str(ROOT / 'Wan2.2'))
+    # Upstream's package initializer imports unrelated speech/avatar modes and
+    # their optional video readers. Load only the selected TI2V implementation.
+    package = types.ModuleType('wan')
+    package.__path__ = [str(ROOT / 'Wan2.2/wan')]
+    sys.modules['wan'] = package
+    from wan.textimage2video import WanTI2V
+    package.WanTI2V = WanTI2V
     import wan.modules.model as model_module
     from wan.configs import WAN_CONFIGS, SIZE_CONFIGS, SUPPORTED_SIZES, MAX_AREA_CONFIGS
     model_module.flash_attention = t4_attention
