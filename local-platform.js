@@ -3,18 +3,27 @@ const reply=(value,status=200)=>Response.json(value,{status,headers:{'Cache-Cont
 const hash=async value=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value)))).map(v=>v.toString(16).padStart(2,'0')).join('');
 export async function localPlatform(request,ctx){
  const path=new URL(request.url).pathname,store=ctx.storage;
+ const policy=async()=>{const p=await store.get('local:policy');return p&&p.expiresAt>Date.now()?p:{mode:'ask',expiresAt:0,revision:'default'}};
+ if(path==='/api/local/policy'&&request.method==='GET')return reply(await policy());
+ if(path==='/api/local/policy'&&request.method==='POST'){
+  let b;try{b=await request.json()}catch{return reply({detail:'JSON inválido'},400)}
+  if(!['ask','auto','full'].includes(b.mode))return reply({detail:'Modo inválido'},400);
+  const p={mode:b.mode,expiresAt:b.mode==='ask'?0:Date.now()+3600000,revision:crypto.randomUUID()};
+  await store.put('local:policy',p);return reply(p);
+ }
+
  if(path.startsWith('/api/local/agent/')){
   const device=await store.get('local:device'),token=request.headers.get('Authorization')?.replace(/^Bearer /,'')||'';
   if(!device||!token||await hash(token)!==device.tokenHash)return reply({detail:'Dispositivo no autorizado o revocado'},401);
-  device.lastSeen=Date.now();await store.put('local:device',device);
-  if(path==='/api/local/agent/poll'&&request.method==='GET')return ctx.blockConcurrencyWhile(async()=>{const jobs=await store.get('local:jobs')||[];const job=jobs.find(j=>j.status==='queued'&&j.deviceId===device.id);if(!job)return reply({job:null});job.status='awaiting-local-approval';job.deliveredAt=Date.now();await store.put('local:jobs',jobs);return reply({job:{id:job.id,argv:job.argv,cwd:job.cwd,timeout:job.timeout}})});
+  device.lastSeen=Date.now();device.agentVersion=request.headers.get('X-Jarvis-Agent')||'legacy';await store.put('local:device',device);
+  if(path==='/api/local/agent/poll'&&request.method==='GET')return ctx.blockConcurrencyWhile(async()=>{const jobs=await store.get('local:jobs')||[];const job=jobs.find(j=>j.status==='queued'&&j.deviceId===device.id);if(!job)return reply({job:null});job.status='awaiting-local-approval';job.deliveredAt=Date.now();await store.put('local:jobs',jobs);return reply({job:{id:job.id,argv:job.argv,cwd:job.cwd,timeout:job.timeout,policy:await policy()}})});
   if(path==='/api/local/agent/result'&&request.method==='POST'){
    const raw=await request.text();if(raw.length>100000)return reply({detail:'Resultado demasiado grande'},413);let b;try{b=JSON.parse(raw)}catch{return reply({detail:'JSON inválido'},400)}
    return ctx.blockConcurrencyWhile(async()=>{const jobs=await store.get('local:jobs')||[],job=jobs.find(j=>j.id===b.id&&j.deviceId===device.id);if(!job||job.status!=='awaiting-local-approval')return reply({detail:'Trabajo no disponible; no se repite automáticamente'},409);if(!['completed','error','denied','timeout'].includes(b.status))return reply({detail:'Estado inválido'},400);job.status=b.status;job.result={exitCode:Number.isInteger(b.exitCode)?b.exitCode:null,stdout:String(b.stdout||'').slice(0,24000),stderr:String(b.stderr||'').slice(0,12000),durationMs:Math.max(0,Math.min(300000,Number(b.durationMs)||0))};job.finishedAt=Date.now();await store.put('local:jobs',jobs);return reply({ok:true})});
   }
   return reply({detail:'Ruta no disponible para el dispositivo'},404);
  }
- if(path==='/api/local/status'&&request.method==='GET'){const device=await store.get('local:device');return reply({device:device?{id:device.id,name:device.name,lastSeen:device.lastSeen,online:Date.now()-(device.lastSeen||0)<45000}:null,jobs:await store.get('local:jobs')||[]})}
+ if(path==='/api/local/status'&&request.method==='GET'){const device=await store.get('local:device');return reply({device:device?{id:device.id,name:device.name,agentVersion:device.agentVersion,lastSeen:device.lastSeen,online:Date.now()-(device.lastSeen||0)<45000}:null,policy:await policy(),jobs:await store.get('local:jobs')||[]})}
  if(path==='/api/local/pair'&&request.method==='POST'){
   const raw=await request.text();if(raw.length>1000)return reply({detail:'Petición demasiado grande'},413);let b;try{b=JSON.parse(raw)}catch{return reply({detail:'JSON inválido'},400)}
   if(typeof b.name!=='string'||!b.name.trim()||b.name.length>80)return reply({detail:'Nombre inválido'},400);
