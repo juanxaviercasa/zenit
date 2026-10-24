@@ -112,7 +112,7 @@ cada trabajo sigue sujeto a la aprobación local del agente.
 El botón «Aprobación · Kali» configura una autorización de una hora en el
 servidor. «Solicitar aprobación» mantiene la confirmación en terminal.
 «Aprobar por mí» omite la confirmación solo para `pwd`, `whoami`, `uname -s`,
-`uname -a` y `git status --short`, con esos argumentos exactos. Otros comandos
+y `uname -a`, con esos argumentos exactos. Otros comandos
 requieren confirmación. «Acceso completo» omite la confirmación para comandos
 que pasen la validación del conector, sin conceder root ni permitir shells.
 El vencimiento vuelve al modo de confirmación; el modo se comprueba al entregar

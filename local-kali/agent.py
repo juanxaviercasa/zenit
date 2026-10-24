@@ -185,7 +185,7 @@ def requires_approval(job):
     if mode == 'full':
         return False
     # Exact metadata commands only. No paths, interpreters, network tools or arbitrary flags.
-    routine = [['pwd'], ['uname', '-s'], ['uname', '-a'], ['whoami'], ['git', 'status', '--short']]
+    routine = [['pwd'], ['uname', '-s'], ['uname', '-a'], ['whoami']]
     return not (mode == 'auto' and job.get('argv') in routine)
 
 

@@ -92,6 +92,7 @@ class PolicyTests(unittest.TestCase):
         self.assertFalse(agent.requires_approval(job('full',['python3','-c','print(1)'])))
         self.assertFalse(agent.requires_approval(job('auto',['pwd'])))
         self.assertTrue(agent.requires_approval(job('auto',['python3','-c','print(1)'])))
+        self.assertTrue(agent.requires_approval(job('auto',['git','status','--short'])))
         self.assertTrue(agent.requires_approval(job('full',['pwd'],time.time()*1000-1)))
         self.assertTrue(agent.requires_approval(job('full',['pwd'],time.time()*1000+7200000)))
 
