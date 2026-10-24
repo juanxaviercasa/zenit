@@ -88,7 +88,7 @@ export class KaggleEngine {
       try{
         const upstream=await fetch(s.origin+'/v1/audio/transcriptions',{method:'POST',headers:{'Authorization':'Bearer '+s.key,'Content-Type':contentType},body:audio,signal:AbortSignal.timeout(180000),redirect:'manual'});
         const content=await upstream.text();
-        try{return json(JSON.parse(content),upstream.status)}catch{return json({detail:'El servicio de voz no devolvió una respuesta válida.'},502)}
+        try{return json(JSON.parse(content),upstream.status)}catch{return json({detail:'El servicio de voz devolvió HTTP '+upstream.status+' sin una respuesta válida.'},502)}
       }catch{return json({detail:'La transcripción tardó demasiado o se perdió la conexión con Kaggle.'},504)}
     }
     return json({detail:'Ruta o método no permitido'},405);
