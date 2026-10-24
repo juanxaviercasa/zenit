@@ -136,12 +136,22 @@ Se verificó acceso al dominio, encendido por botón, instalación en Kaggle,
 registro automático del túnel y una respuesta real de `qwen-coder:latest` a una
 consulta Python. El primer intento de inferencia en frío agotó la espera del
 túnel; el segundo devolvió la función correcta. Se añadió precarga del modelo
-de código al arranque para mitigar ese caso. Esta última precarga se validó
-por sintaxis; aún requiere una nueva prueba real de arranque.
+de código al arranque para mitigar ese caso. Después se validó un nuevo arranque
+completo: alcanzó la fase de precarga, conectó el túnel y la primera consulta
+de código respondió correctamente. La GPU se apagó al terminar la prueba.
 
 
 ### Entrada por voz
 
-El botón **Dictar** convierte voz en español a texto mediante SpeechRecognition del navegador. Pulsa **Terminar**, revisa y pulsa **Enviar**. Conserva el borrador y muestra resultados provisionales. No envía mensajes automáticamente. Cambiar de conversación u ocultar la pestaña detiene el micrófono. Requiere HTTPS, un navegador compatible y permiso de micrófono. El servicio del navegador puede procesar el audio remotamente; no es una transcripción con modelos de Kaggle ni carga de archivos de audio. Si no está disponible, sigue siendo posible escribir.
+El botón **Dictar** graba hasta que el usuario pulsa **Terminar**. La grabación
+se envía autenticada al túnel privado y Whisper `base`, ejecutado dentro de la
+sesión de Kaggle, la convierte a texto. El texto queda en el editor para
+revisarlo antes de pulsar **Enviar**. Cambiar de conversación u ocultar la
+pestaña detiene el micrófono. La primera transcripción de cada sesión puede
+tardar mientras se descarga y carga Whisper. El audio se limita a 8 MB y el
+archivo temporal se elimina después de transcribirlo.
 
-Validación local: pruebas del controlador y cuatro pruebas del dictado con reconocimiento simulado (borrador/resultados provisionales, permiso rechazado, cancelación y navegador incompatible). Falta una prueba con voz real y confirmar la precarga en un nuevo arranque de Kaggle.
+Validación local: pruebas del controlador, proxy de audio y cuatro pruebas del
+dictado con grabador simulado (grabación persistente hasta **Terminar**, permiso
+rechazado, cancelación y navegador incompatible). Falta una prueba final con voz
+real, que requiere hablar físicamente por el micrófono.
