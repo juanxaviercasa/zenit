@@ -76,9 +76,15 @@ reintenta automáticamente para evitar duplicar consumo de GPU.
 ## Barra de herramientas y perfiles multimodales
 
 La barra del mensaje permite adjuntar hasta tres archivos de texto/código (50 KB
-cada uno) y transcribir archivos de audio de hasta 8 MB. El texto adjunto se envía
-como contexto de la conversación y se guarda en el historial local. PDF, Office,
-lectura de imágenes, edición y síntesis musical/voz todavía no están integrados.
+cada uno), leer PDF y DOCX de hasta 8 MB y transcribir archivos de audio de hasta
+8 MB. Los documentos se extraen en la sesión de conversación de Kaggle: PDF con
+texto hasta 100 páginas y DOCX con límites de descompresión. La lectura tiene
+un límite de 45 segundos y se ejecuta en un proceso separado. Se conservan hasta
+60 000 caracteres por documento y la interfaz avisa si se recorta el contenido.
+Los PDF escaneados todavía necesitan conectar OCR. Los archivos DOC antiguos
+no están soportados. El texto adjunto se envía
+como contexto de la conversación y se guarda en el historial local. Lectura de
+imágenes, edición y síntesis musical/voz todavía no están integrados.
 
 Elige un perfil antes de pulsar **Encender IA**. Para cambiar de motor, apaga la
 sesión actual y espera su cierre. Se monta solamente el dataset correspondiente:
@@ -152,7 +158,7 @@ y estado con servicios externos simulados. No consumen GPU.
 
 - Chat, código, dictado y archivos de texto; motores FLUX y Wan por perfil.
   Video en T4 está marcado como experimental hasta validar una generación real.
-  Lectura de PDF/Office, análisis de imágenes, síntesis de voz/música, edición de
+  OCR, análisis de imágenes, síntesis de voz/música, edición de
   archivos y terminal interactivo todavía requieren adaptadores adicionales.
 - Historial local al navegador; el Worker no almacena tus conversaciones.
 - Respuestas completas, sin SSE: Quick Tunnels no admite SSE.
