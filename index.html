@@ -157,6 +157,7 @@ $('#files').onchange=async()=>{
 };
 function renderMedia(el,media){
  const note=document.createElement('p');note.className='media-meta';note.textContent=media.status==='completed'?'Generado · semilla '+media.seed:media.status==='error'?(media.error||'La generación falló'):(media.stage||'Generando… Puedes dejar esta conversación abierta.')+(media.progress!=null?' · '+media.progress+'%':'');el.append(note);
+ if(lastPhase!==null&&['queued','running'].includes(media.status)&&(['off','error'].includes(enginePhase)||(engineStartedAt&&engineStartedAt!==media.session)))note.textContent='La sesión de este trabajo terminó. Puedes generar de nuevo.';
  if(media.status!=='completed')return;
  const url=mediaCache.get(media.id);
  if(url){const asset=document.createElement(media.kind==='image'?'img':'video');asset.className='media-result';asset.src=url;if(media.kind==='image')asset.alt='Imagen generada por FLUX';else asset.controls=true;const download=document.createElement('a');download.href=url;download.download='jarvis-'+media.id+(media.kind==='image'?'.png':'.mp4');download.textContent='Descargar '+(media.kind==='image'?'imagen':'video');el.append(asset,download)}
