@@ -6,6 +6,7 @@ import glob
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import threading
@@ -85,10 +86,10 @@ def wait_http(url, timeout=90, headers=None):
     raise RuntimeError('Un servicio no respondió durante el arranque')
 
 
-try:
-    command([sys.executable, '-m', 'pip', 'install', '-q', 'requests', 'fastapi', 'uvicorn', 'openai-whisper'])
-    threading.Thread(target=report_loop, daemon=True).start()
+def prepare_chat():
+    global message, model_names
     import requests
+    command([sys.executable, '-m', 'pip', 'install', '-q', 'openai-whisper'])
     message = 'Instalando Ollama y el conector de Cloudflare'
     if not shutil.which('ollama'):
         if not shutil.which('zstd'):
@@ -96,15 +97,12 @@ try:
             command(['apt-get', 'install', '-y', '-qq', 'zstd'])
         command(['curl', '-fsSL', 'https://ollama.com/install.sh', '-o', '/kaggle/working/install-ollama.sh'])
         command(['sh', '/kaggle/working/install-ollama.sh'])
-    cloudflared = Path('/kaggle/working/cloudflared')
-    command(['curl', '-fLsS', 'https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64', '-o', str(cloudflared)])
-    cloudflared.chmod(0o700)
     os.environ['OLLAMA_HOST'] = '127.0.0.1:11434'
     os.environ['OLLAMA_MAX_LOADED_MODELS'] = '1'
     os.environ['OLLAMA_NUM_PARALLEL'] = '1'
     os.environ['JARVIS_ACCESS_KEY'] = RUN_CONFIG['key']
     ollama_log = open('/kaggle/working/ollama.log', 'w')
-    processes.append(subprocess.Popen(['ollama', 'serve'], stdout=ollama_log, stderr=subprocess.STDOUT))
+    processes.append(subprocess.Popen(['ollama', 'serve'], stdout=ollama_log, stderr=subprocess.STDOUT, start_new_session=True))
     wait_http('http://127.0.0.1:11434/api/tags')
     message = 'Registrando los modelos de código y conversación'
     files = glob.glob('/kaggle/input/**/*.gguf', recursive=True)
@@ -140,13 +138,35 @@ try:
     Path('/kaggle/working/router_server.py').write_text(ROUTER_SOURCE)
     # The permanent frontend is hosted in Cloudflare; only the protected API is used here.
     Path('/kaggle/working/index.html').write_text('<!doctype html><title>JARVIS engine</title>JARVIS engine')
+    return 'router_server:app'
+
+
+try:
+    command([sys.executable, '-m', 'pip', 'install', '-q', 'requests', 'fastapi', 'uvicorn'])
+    threading.Thread(target=report_loop, daemon=True).start()
+    import requests
+    profile = RUN_CONFIG.get('profile', 'chat')
+    os.environ['JARVIS_PROFILE'] = profile
+    os.environ['JARVIS_ACCESS_KEY'] = RUN_CONFIG['key']
+    cloudflared = Path('/kaggle/working/cloudflared')
+    command(['curl', '-fLsS', 'https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64', '-o', str(cloudflared)])
+    cloudflared.chmod(0o700)
+    if profile == 'chat':
+        server = prepare_chat()
+    else:
+        message = 'Preparando FLUX para imágenes' if profile == 'image' else 'Preparando Wan para video'
+        Path('/kaggle/working/media_engine.py').write_text(MEDIA_SOURCE)
+        sys.path.insert(0, '/kaggle/working')
+        from media_engine import prepare
+        model_names = prepare(command, processes, check_stop)
+        server = 'media_engine:app'
     router_log = open('/kaggle/working/router.log', 'w')
-    processes.append(subprocess.Popen([sys.executable, '-m', 'uvicorn', 'router_server:app', '--host', '127.0.0.1', '--port', '8000'], cwd='/kaggle/working', stdout=router_log, stderr=subprocess.STDOUT))
+    processes.append(subprocess.Popen([sys.executable, '-m', 'uvicorn', server, '--host', '127.0.0.1', '--port', '8000'], cwd='/kaggle/working', stdout=router_log, stderr=subprocess.STDOUT, start_new_session=True))
     headers = {'Authorization': 'Bearer ' + RUN_CONFIG['key']}
     wait_http('http://127.0.0.1:8000/health', headers=headers)
     message = 'Conectando Kaggle con tu aplicación'
     tunnel_log = open('/kaggle/working/cloudflared.log', 'w')
-    processes.append(subprocess.Popen([str(cloudflared), 'tunnel', '--url', 'http://127.0.0.1:8000', '--no-autoupdate'], stdout=tunnel_log, stderr=subprocess.STDOUT))
+    processes.append(subprocess.Popen([str(cloudflared), 'tunnel', '--url', 'http://127.0.0.1:8000', '--no-autoupdate'], stdout=tunnel_log, stderr=subprocess.STDOUT, start_new_session=True))
     deadline = time.monotonic() + 120
     while time.monotonic() < deadline:
         check_stop()
@@ -195,13 +215,18 @@ except Exception as exc:
 finally:
     stop_event.set()
     for process in reversed(processes):
-        if process.poll() is None:
-            process.terminate()
+        try:
+            os.killpg(process.pid, signal.SIGTERM)
+        except ProcessLookupError:
+            pass
     for process in reversed(processes):
         try:
             process.wait(timeout=15)
         except subprocess.TimeoutExpired:
-            process.kill()
+            try:
+                os.killpg(process.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
     if phase != 'error':
         try:
             heartbeat('off')
