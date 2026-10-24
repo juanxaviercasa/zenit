@@ -56,11 +56,43 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(result.json()['status'], 'cancelled')
             self.assertEqual(self.module.load(job['id'])['prompt'], 'Organizar un proyecto')
 
+    async def test_editor_rejects_escape_symlinks_and_running_jobs(self):
+        job = {'id': 'editor-test', 'kind': 'coding', 'status': 'review'}
+        self.module.save(job)
+        base = '/v1/tasks/editor-test'
+        root = Path(self.tmp.name)/'workspaces'/'editor-test'
+        root.mkdir(parents=True)
+        (root/'escape').symlink_to('/tmp')
+        for path in ['../outside', '/tmp/outside', 'escape/outside', '.git/config']:
+            result = await self.client.put(base+'/file', json={'path': path, 'text': 'bad'})
+            self.assertEqual(result.status_code, 400, path)
+        result = await self.client.put(base+'/file', json={'path': 'src/main.py', 'text': 'print(1)\n'})
+        self.assertEqual(result.status_code, 200)
+        content = await self.client.get(base+'/file', params={'path': 'src/main.py'})
+        self.assertEqual(content.json()['text'], 'print(1)\n')
+        changes = (await self.client.get(base+'/changes')).json()['changes']
+        self.assertIn('+print(1)', changes[0]['diff'])
+        self.assertTrue(self.module.load(job['id'])['artifact'])
+        job['status'] = 'running'
+        self.module.save(job)
+        self.assertEqual((await self.client.put(base+'/file', json={'path': 'src/main.py', 'text': 'x'})).status_code, 409)
+
+    async def test_browser_screen_is_private_and_missing_screen_is_explicit(self):
+        self.module.save({'id': 'browser-test', 'kind': 'browser', 'status': 'review'})
+        self.assertEqual((await self.client.get('/v1/tasks/browser-test/screen')).status_code, 404)
+        folder = Path(self.tmp.name)/'screens'
+        folder.mkdir()
+        (folder/'browser-test.jpg').write_bytes(b'jpeg-test')
+        result = await self.client.get('/v1/tasks/browser-test/screen')
+        self.assertEqual(result.headers['content-type'], 'image/jpeg')
+        self.assertEqual(result.headers['cache-control'], 'no-store')
+        self.assertEqual((await self.client.get('/v1/tasks/browser-test/screen', headers={'Authorization': 'wrong'})).status_code, 401)
+
     async def test_model_routing_and_reject_unknown_model(self):
         async def waiting(job):
             await asyncio.sleep(100)
         with patch.object(self.module, 'run', waiting):
-            for kind, expected in [('plan', 'hermes-agent:latest'), ('browser', 'hermes-agent:latest')]:
+            for kind, expected in [('plan', 'qwen-chat:latest'), ('browser', 'hermes-agent:latest')]:
                 response = await self.client.post('/v1/tasks', json={'kind': kind, 'prompt': 'Test', 'confirmed': True})
                 self.assertEqual(response.status_code, 202)
                 self.assertEqual(response.json()['model'], expected)

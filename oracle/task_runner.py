@@ -1,5 +1,6 @@
 """Bounded subprocess adapters. No keys in command-line arguments or results."""
 import asyncio
+import base64
 import json
 import os
 import platform
@@ -47,9 +48,30 @@ async def execute(job):
         agent = Agent(task=job['prompt'], llm=ChatOpenAI(model=model, base_url=base, api_key=key),
                       browser=browser, use_vision=False, max_actions_per_step=3)
         try:
+            async def capture():
+                try:
+                    page = await browser.get_current_page()
+                    if page:
+                        image = await page.screenshot(format='jpeg', quality=55)
+                        folder = Path(os.environ['JARVIS_DATA_DIR'])/'screens'
+                        folder.mkdir(exist_ok=True)
+                        target = folder/(job['id']+'.jpg')
+                        tmp = target.with_suffix('.tmp')
+                        tmp.write_bytes(base64.b64decode(image))
+                        tmp.replace(target)
+                        emit('browser_view', json.dumps({'url': await page.get_url()}))
+                except Exception:
+                    emit('step', 'Captura no disponible en este paso')
             async def step(current_agent):
+                await capture()
                 emit('step', 'Navegador · paso ' + str(current_agent.state.n_steps))
+            await browser.start()
+            if targets:
+                page = await browser.must_get_current_page()
+                await page.goto(targets[0])
+            await capture()
             result = await agent.run(max_steps=20, on_step_end=step)
+            await capture()
             if result.is_successful() is False:
                 raise RuntimeError('El navegador no pudo completar la tarea')
             emit('result', result.final_result() or 'El agente terminó sin un resultado textual.')

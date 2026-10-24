@@ -4,6 +4,8 @@ No uploaded SSH keys, arbitrary shell endpoints or Docker socket HTTP proxy.
 """
 import asyncio
 import contextlib
+import difflib
+import shutil
 import hmac
 import importlib.metadata
 from functools import lru_cache
@@ -74,7 +76,8 @@ app.router.lifespan_context = lifespan
 async def auth(request, next_handler):
     if not hmac.compare_digest(request.headers.get('authorization', ''), 'Bearer ' + TOKEN):
         return JSONResponse({'detail': 'No autorizado'}, status_code=401)
-    if int(request.headers.get('content-length', '0') or 0) > 100000:
+    limit = 8000000 if request.url.path == '/v1/documents/extract' else 100000
+    if int(request.headers.get('content-length', '0') or 0) > limit:
         return JSONResponse({'detail': 'Petición demasiado grande'}, status_code=413)
     response = await next_handler(request)
     response.headers['Cache-Control'] = 'no-store'
@@ -86,6 +89,27 @@ async def body(request):
     if len(raw) > 100000:
         raise ValueError('Petición demasiado grande')
     return json.loads(raw)
+
+
+@app.post('/v1/documents/extract')
+async def document_extract(request: Request):
+    kinds = {'application/pdf': 'pdf',
+             'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
+             'application/vnd.openxmlformats-officedocument.presentationml.presentation': 'pptx'}
+    kind = kinds.get(request.headers.get('content-type', '').split(';')[0])
+    raw = await request.body()
+    if not kind or not raw or len(raw) > 8000000:
+        return JSONResponse({'detail': 'Formato o tamaño de documento inválido'}, status_code=400)
+    def extract():
+        result = subprocess.run([sys.executable, str(Path(__file__).with_name('document_reader.py')), kind],
+                                input=raw, capture_output=True, timeout=30)
+        if result.returncode != 0:
+            raise ValueError('Documento ilegible, protegido o sin texto extraíble. Los escaneos necesitan OCR.')
+        return json.loads(result.stdout)
+    try:
+        return await asyncio.to_thread(extract)
+    except (ValueError, subprocess.TimeoutExpired):
+        return JSONResponse({'detail': 'No se pudo extraer el texto del documento dentro de los límites permitidos.'}, status_code=400)
 
 
 @app.get('/health')
@@ -126,9 +150,9 @@ async def create(request: Request):
         b = await body(request)
         kind, prompt = b.get('kind'), b.get('prompt')
         model = b.get('model', 'auto')
-        if model not in ('auto', 'hermes-agent:latest', 'qwen-coder:latest'):
+        if model not in ('auto', 'hermes-agent:latest', 'qwen-coder:latest', 'qwen-chat:latest'):
             raise ValueError('Modelo no permitido')
-        selected_model = ('qwen-coder:latest' if kind == 'coding' else 'hermes-agent:latest') if model == 'auto' else model
+        selected_model = ({'coding': 'qwen-coder:latest', 'browser': 'hermes-agent:latest'}.get(kind, 'qwen-chat:latest')) if model == 'auto' else model
         if kind not in ('plan', 'browser', 'coding') or not isinstance(prompt, str) or not 1 <= len(prompt.strip()) <= 10000:
             raise ValueError('Tipo o descripción de tarea inválido')
         if kind in ('browser', 'coding') and b.get('confirmed') is not True:
@@ -140,6 +164,19 @@ async def create(request: Request):
         job = {'id': str(uuid.uuid4()), 'kind': kind, 'prompt': prompt.strip(), 'status': 'queued',
                'model': selected_model, 'routingReason': 'Modelo según tipo de tarea' if model == 'auto' else 'Elegido por el usuario',
                'stage': 'En cola', 'createdAt': int(time.time()*1000), 'events': [], 'result': None}
+        base_id = b.get('baseTask')
+        if base_id:
+            previous = load(str(base_id))
+            if not previous or previous['kind'] != 'coding' or previous['status'] in ('running', 'queued') or kind != 'coding':
+                raise ValueError('Proyecto no disponible para continuar')
+            source = ROOT/'workspaces'/previous['id']
+            target = ROOT/'workspaces'/job['id']
+            target.mkdir(parents=True, exist_ok=True)
+            for file in project_paths(source):
+                dest = target/file.relative_to(source)
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(file, dest)
+            job['baseTask'] = previous['id']
         save(job)
         task = asyncio.create_task(run(job))
         ACTIVE[job['id']] = task
@@ -165,6 +202,142 @@ async def cancel(job_id: str):
             job.update(status='cancelled', stage='Cancelada antes de ejecutar')
             save(job)
     return load(job_id) or JSONResponse({'detail': 'Tarea desconocida'}, status_code=404)
+
+
+def project_paths(root):
+    files, total = [], 0
+    if not root.is_dir():
+        return files
+    for folder, dirs, names in os.walk(root, followlinks=False):
+        dirs[:] = [d for d in dirs if d not in ('.git', 'node_modules', '.venv', '__pycache__') and not (Path(folder)/d).is_symlink()]
+        for name in sorted(names):
+            file = Path(folder)/name
+            if file.is_symlink() or not file.is_file():
+                continue
+            size = file.stat().st_size
+            if size > 2000000 or total+size > 20000000 or len(files) >= 1000:
+                continue
+            total += size
+            files.append(file)
+    return files
+
+
+def safe_project_file(job_id, name):
+    root = ROOT/'workspaces'/job_id
+    part = Path(name)
+    if not name or part.is_absolute() or any(p in ('.', '..', '.git', 'node_modules', '.venv') for p in part.parts) or len(name) > 250:
+        raise ValueError('Ruta no permitida')
+    path = root/part
+    current = root
+    if root.is_symlink():
+        raise ValueError('Proyecto no permitido')
+    for piece in part.parts:
+        current = current/piece
+        if current.is_symlink():
+            raise ValueError('No se permiten enlaces simbólicos')
+    if not path.resolve().is_relative_to(root.resolve()):
+        raise ValueError('Ruta fuera del proyecto')
+    return path
+
+
+def editable_job(job_id):
+    job = load(job_id)
+    if not job or job['kind'] != 'coding':
+        raise ValueError('Proyecto desconocido')
+    return job
+
+
+@app.get('/v1/tasks/{job_id}/files')
+async def project_files(job_id: str):
+    try:
+        editable_job(job_id)
+        root = ROOT/'workspaces'/job_id
+        return {'files': [{'path': str(p.relative_to(root)), 'size': p.stat().st_size} for p in project_paths(root)]}
+    except ValueError as e:
+        return JSONResponse({'detail': str(e)}, status_code=400)
+
+
+@app.get('/v1/tasks/{job_id}/file')
+async def read_project_file(job_id: str, path: str):
+    try:
+        editable_job(job_id)
+        file = safe_project_file(job_id, path)
+        if not file.is_file() or file.stat().st_size > 80000:
+            raise ValueError('Solo se pueden editar archivos de texto de hasta 80 KB')
+        text = file.read_text(encoding='utf-8')
+        if '\x00' in text:
+            raise ValueError('Archivo binario')
+        return {'path': path, 'text': text}
+    except (ValueError, OSError) as e:
+        return JSONResponse({'detail': str(e) if isinstance(e, ValueError) else 'No se pudo leer el archivo'}, status_code=400)
+
+
+@app.put('/v1/tasks/{job_id}/file')
+async def write_project_file(job_id: str, request: Request):
+    try:
+        job = editable_job(job_id)
+        if job['status'] in ('queued', 'running'):
+            return JSONResponse({'detail': 'Espera o cancela el agente antes de editar'}, status_code=409)
+        b = await body(request)
+        if not isinstance(b.get('text'), str) or len(b['text'].encode()) > 80000 or '\x00' in b['text']:
+            raise ValueError('Texto demasiado grande o inválido')
+        file = safe_project_file(job_id, b.get('path', ''))
+        root = ROOT/'workspaces'/job_id
+        snapshot = ROOT/'baselines'/job_id
+        if not snapshot.exists():
+            snapshot.mkdir(parents=True)
+            for previous in project_paths(root):
+                dest = snapshot/previous.relative_to(root)
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(previous, dest)
+        if len(project_paths(root)) >= 1000 or sum(p.stat().st_size for p in project_paths(root)) + len(b['text'].encode()) > 20000000:
+            raise ValueError('Proyecto demasiado grande')
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(b['text'])
+        job['artifact'] = await asyncio.to_thread(archive_workspace, job)
+        save(job)
+        return {'ok': True}
+    except (ValueError, OSError, TypeError) as e:
+        return JSONResponse({'detail': str(e) if isinstance(e, ValueError) else 'No se pudo guardar el archivo'}, status_code=400)
+
+
+@app.get('/v1/tasks/{job_id}/changes')
+async def project_changes(job_id: str):
+    try:
+        job = editable_job(job_id)
+        root = ROOT/'workspaces'/job_id
+        baseline = ROOT/'baselines'/job_id
+        if not baseline.exists() and job.get('baseTask'):
+            baseline = ROOT/'workspaces'/job['baseTask']
+        result = []
+        for file in project_paths(root):
+            if file.stat().st_size > 80000:
+                continue
+            try:
+                name = str(file.relative_to(root))
+                old = baseline/name
+                before = old.read_text() if old.is_file() and not old.is_symlink() and old.stat().st_size <= 80000 else ''
+                after = file.read_text()
+                if '\x00' in after or before == after:
+                    continue
+                patch = ''.join(difflib.unified_diff(before.splitlines(True), after.splitlines(True), fromfile='a/'+name, tofile='b/'+name))
+                result.append({'path': name, 'diff': patch[:30000]})
+                if len(result) >= 50:
+                    break
+            except (UnicodeError, OSError):
+                continue
+        return {'changes': result, 'note': 'Hasta 50 archivos de texto; compara con el estado previo a editar o con la tarea de origen.'}
+    except ValueError as e:
+        return JSONResponse({'detail': str(e)}, status_code=400)
+
+
+@app.get('/v1/tasks/{job_id}/screen')
+async def browser_screen(job_id: str):
+    job = load(job_id)
+    file = ROOT/'screens'/(job_id+'.jpg')
+    if not job or job['kind'] != 'browser' or not file.is_file():
+        return JSONResponse({'detail': 'Todavía no hay captura del navegador'}, status_code=404)
+    return FileResponse(file, media_type='image/jpeg', headers={'Cache-Control': 'no-store'})
 
 
 @app.get('/v1/tasks/{job_id}/artifact')
@@ -225,8 +398,16 @@ async def run(job):
                         event = json.loads(line)
                     except ValueError:
                         continue
+                    if not isinstance(event, dict):
+                        continue
                     if event.get('type') == 'result':
                         job['result'] = str(event.get('text', ''))[:60000]
+                    elif event.get('type') == 'browser_view':
+                        try:
+                            view = json.loads(event.get('text', '{}'))
+                            job['browser'] = {'url': str(view.get('url', ''))[:2000], 'updatedAt': int(time.time()*1000)}
+                        except (ValueError, TypeError):
+                            pass
                     elif event.get('type') == 'step':
                         job['stage'] = str(event.get('text', ''))[:500]
                         job['events'] = (job['events'] + [{'text': job['stage'], 'time': int(time.time()*1000)}])[-100:]
@@ -242,7 +423,9 @@ async def run(job):
         job.update(status='cancelled', stage='Cancelada. Revisa las acciones ya realizadas.')
     except TimeoutError:
         job.update(status='error', stage='La tarea superó 15 minutos y se detuvo.')
-    except Exception:
+    except Exception as error:
+        if log:
+            log.write(('ControllerError: '+type(error).__name__+': '+str(error)[:500]+'\n').encode())
         job.update(status='error', stage='El agente falló. Comprueba dependencias, Docker y que Kaggle esté encendido en conversación.')
     finally:
         if process and process.returncode is None:

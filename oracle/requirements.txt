@@ -4,3 +4,5 @@ httpx>=0.28,<1
 pipecat-ai[webrtc,websocket,silero,whisper,kokoro,openai]==1.14.0
 mem0ai==2.2.1
 sentence-transformers>=3,<6
+
+pypdf>=6.0,<7
