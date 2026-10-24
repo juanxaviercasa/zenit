@@ -157,6 +157,7 @@ def update_video_progress(job):
             source.seek(max(0, path.stat().st_size - 12000))
             tail = source.read(12000).decode('utf8', errors='replace')
         steps = re.findall(r'(\d+)%[^\r\n]*?(\d+)/(\d+)\s*\[', tail)
+        parts = re.findall(r'JARVIS cargando checkpoint: parte (\d+)/(\d+)', tail)
         if steps:
             percent, step, total = map(int, steps[-1])
             if total == 3:
@@ -164,6 +165,9 @@ def update_video_progress(job):
                 job['stage'] = f'Cargando los pesos de Wan: parte {step} de {total}'
             else:
                 job.update(progress=min(99, percent), stage=f'Video: paso {step} de {total}')
+        elif parts:
+            part, total = parts[-1]
+            job['stage'] = f'Cargando los pesos de Wan: parte {part} de {total}'
         elif 'Creating WanModel' in tail:
             job['stage'] = 'Cargando los pesos de Wan'
         elif 'Generating video' in tail:
