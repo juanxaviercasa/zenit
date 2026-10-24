@@ -21,7 +21,7 @@ function setup({supported=true,permission=true,transcript='hola mundo'}={}){
  const denied=new Error('denied');Object.defineProperty(denied,'name',{value:'NotAllowedError'});
  const mediaDevices={getUserMedia:async()=>permission?stream:Promise.reject(denied)};
  const api=async()=>({text:transcript});
- const context=vm.createContext({$,api,busy:false,ready:true,document:{addEventListener(){}},window:{isSecureContext:true,MediaRecorder:supported?Recorder:undefined,addEventListener(){}},navigator:{mediaDevices},MediaRecorder:supported?Recorder:undefined,Blob,setTimeout});
+ const context=vm.createContext({$,api,busy:false,ready:true,activeProfile:'chat',document:{addEventListener(){}},window:{isSecureContext:true,MediaRecorder:supported?Recorder:undefined,addEventListener(){}},navigator:{mediaDevices},MediaRecorder:supported?Recorder:undefined,Blob,setTimeout});
  vm.runInContext('// Recording starts only'+script,context);
  return {$,instances,tracks,context};
 }
