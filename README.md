@@ -138,3 +138,10 @@ consulta Python. El primer intento de inferencia en frío agotó la espera del
 túnel; el segundo devolvió la función correcta. Se añadió precarga del modelo
 de código al arranque para mitigar ese caso. Esta última precarga se validó
 por sintaxis; aún requiere una nueva prueba real de arranque.
+
+
+### Entrada por voz
+
+El botón **Dictar** convierte voz en español a texto mediante SpeechRecognition del navegador. Pulsa **Terminar**, revisa y pulsa **Enviar**. Conserva el borrador y muestra resultados provisionales. No envía mensajes automáticamente. Cambiar de conversación u ocultar la pestaña detiene el micrófono. Requiere HTTPS, un navegador compatible y permiso de micrófono. El servicio del navegador puede procesar el audio remotamente; no es una transcripción con modelos de Kaggle ni carga de archivos de audio. Si no está disponible, sigue siendo posible escribir.
+
+Validación local: pruebas del controlador y cuatro pruebas del dictado con reconocimiento simulado (borrador/resultados provisionales, permiso rechazado, cancelación y navegador incompatible). Falta una prueba con voz real y confirmar la precarga en un nuevo arranque de Kaggle.
