@@ -9,7 +9,7 @@ export default {
     const u=new URL(request.url),path=u.pathname;
     try{
       if(!path.startsWith('/api/'))return env.ASSETS.fetch(request);
-      const engine=env.ENGINE.get(env.ENGINE.idFromName('personal-v3'));
+      const engine=env.ENGINE.get(env.ENGINE.idFromName('personal-v4'));
       if(path==='/api/internal/heartbeat')return engine.fetch(request);
       if(path==='/api/session'&&request.method==='GET')return json({configured:configured(env),bootstrapRevision:runner.includes('registration_deadline')?'tunnel-retry-v3':'legacy',authenticated:await validSession(request.headers.get('Cookie'),env.SESSION_SECRET)});
       if(!configured(env))return json({detail:'Falta configurar los secretos del Worker.'},503);
