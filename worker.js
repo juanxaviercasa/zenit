@@ -9,15 +9,20 @@ export default {
     const u=new URL(request.url),path=u.pathname;
     try{
       if(!path.startsWith('/api/'))return env.ASSETS.fetch(request);
-      const engine=env.ENGINE.get(env.ENGINE.idFromName('personal-v2'));
+      const engine=env.ENGINE.get(env.ENGINE.idFromName('personal-v3'));
       if(path==='/api/internal/heartbeat')return engine.fetch(request);
-      if(path==='/api/session'&&request.method==='GET')return json({configured:configured(env),bootstrapRevision:runner.includes('apt-get')?'zstd-v2':'legacy',authenticated:await validSession(request.headers.get('Cookie'),env.SESSION_SECRET)});
+      if(path==='/api/session'&&request.method==='GET')return json({configured:configured(env),bootstrapRevision:runner.includes('registration_deadline')?'tunnel-retry-v3':'legacy',authenticated:await validSession(request.headers.get('Cookie'),env.SESSION_SECRET)});
       if(!configured(env))return json({detail:'Falta configurar los secretos del Worker.'},503);
       if(request.method!=='GET'&&request.headers.get('Origin')!==u.origin)return json({detail:'Origen no autorizado'},403);
       if(path==='/api/login'&&request.method==='POST')return engine.fetch(request);
       if(path==='/api/logout'&&request.method==='POST')return json({ok:true},200,{'Set-Cookie':'jarvis_session=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0'});
       if(!await validSession(request.headers.get('Cookie'),env.SESSION_SECRET))return json({detail:'Inicia sesión para controlar tu IA'},401);
-      if(['/api/status','/api/start','/api/disconnect','/api/models','/api/chat/completions'].includes(path))return engine.fetch(request);
+      if(path==='/api/start'&&request.method==='POST'){
+        // The current Worker supplies the template; clients cannot override executable code.
+        const headers=new Headers(request.headers);headers.set('Content-Type','application/json');
+        return engine.fetch(new Request(request,{headers,body:JSON.stringify({runner,router})}));
+      }
+      if(['/api/status','/api/disconnect','/api/models','/api/chat/completions'].includes(path))return engine.fetch(request);
       return json({detail:'Ruta desconocida'},404);
     }catch{return json({detail:'No se pudo completar la solicitud. Revisa el registro del Worker.'},500)}
   }
@@ -49,7 +54,7 @@ export class KaggleEngine {
     if(path==='/api/status'&&method==='GET')return this.status();
     if(path==='/api/start'&&method==='POST'){
       if(this.starting)return this.starting.then(s=>json(s,202));
-      this.starting=this.start().finally(()=>{this.starting=null});return json(await this.starting,202);
+      this.starting=(async()=>{const template=await request.json().catch(()=>({}));return this.start(template)})().finally(()=>{this.starting=null});return json(await this.starting,202);
     }
     if(path==='/api/disconnect'&&method==='POST'){
       const s=await this.ctx.storage.get('session');
@@ -75,7 +80,7 @@ export class KaggleEngine {
     }
     return json({detail:'Ruta o método no permitido'},405);
   }
-  async start(){
+  async start(template={}){
     const existing=await this.ctx.storage.get('session');
     if(existing&&['starting','ready','stopping','unknown'].includes(existing.phase))return publicState(existing);
     const runId=crypto.randomUUID(),key=crypto.randomUUID()+crypto.randomUUID();
@@ -83,7 +88,7 @@ export class KaggleEngine {
     await this.ctx.storage.put('session',s);
     const config={runId,key,callback:this.env.APP_ORIGIN+'/api/internal/heartbeat'};
     const encoded=btoa(JSON.stringify(config));
-    const source=`import base64,json\nRUN_CONFIG=json.loads(base64.b64decode('${encoded}'))\nROUTER_SOURCE=${JSON.stringify(router)}\n`+runner;
+    const source=`import base64,json\nRUN_CONFIG=json.loads(base64.b64decode('${encoded}'))\nROUTER_SOURCE=${JSON.stringify(template.router||router)}\n`+(template.runner||runner);
     const [owner,slug]=this.env.KAGGLE_KERNEL.split('/');
     const timeout=Math.min(10800,Math.max(600,Number(this.env.SESSION_TIMEOUT_SECONDS)||3600));
     try{
