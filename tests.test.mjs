@@ -2,6 +2,48 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {equal,issueSession,validSession,tunnelOrigin,publicState} from './security.js';
 import worker,{KaggleEngine} from './worker.js';
+import {profiles} from './catalog.js';
+
+test('starting a media profile binds only its allowlisted dataset and server template',async()=>{
+ const {e,data}=engine();let launch;
+ e.kaggle=async(_,body)=>{launch=body;return {versionNumber:2}};
+ await e.start({profile:'image'});
+ assert.deepEqual(launch.datasetDataSources,profiles.image.datasets);
+ assert.equal(data.get('session').profile,'image');assert.ok(launch.text.includes('MEDIA_SOURCE='));
+ await assert.rejects(engine().e.start({profile:'constructor'}));
+});
+
+test('media routes require login and restrict profiles and executable templates',async()=>{
+ const {env}=engine();let forwarded;
+ env.ENGINE={idFromName:()=>1,get:()=>({fetch:async r=>{forwarded=await r.json();return Response.json({ok:true})}})};
+ const cookie='jarvis_session='+await issueSession(env.SESSION_SECRET);
+ const request=body=>new Request(env.APP_ORIGIN+'/api/start',{method:'POST',headers:{Origin:env.APP_ORIGIN,Cookie:cookie,'Content-Type':'application/json'},body:JSON.stringify(body)});
+ assert.equal((await worker.fetch(request({profile:'image',media:'MALICIOUS_CLIENT_SOURCE'}),env)).status,200);
+ assert.equal(forwarded.profile,'image');assert.ok(!forwarded.media.includes('MALICIOUS_CLIENT_SOURCE'));
+ assert.equal((await worker.fetch(request({profile:'constructor'}),env)).status,400);
+ assert.equal((await worker.fetch(new Request(env.APP_ORIGIN+'/api/media/jobs'),env)).status,401);
+});
+
+test('media result stays authenticated and streams only expected output types',async()=>{
+ const {e,data}=engine(),original=globalThis.fetch;
+ data.set('session',{phase:'ready',profile:'image',lastSeen:Date.now(),origin:'https://a.trycloudflare.com',key:'private'});
+ const url='https://jarvis.example.com/api/media/jobs/'+'a'.repeat(32)+'/result';
+ try{
+  globalThis.fetch=async(url,options)=>{assert.equal(options.headers.Authorization,'Bearer private');assert.equal(options.redirect,'manual');return new Response(new Uint8Array([1,2,3]),{headers:{'Content-Type':'image/png'}})};
+  const result=await e.fetch(new Request(url));assert.equal(result.status,200);assert.equal(result.headers.get('Cache-Control'),'no-store');assert.equal((await result.arrayBuffer()).byteLength,3);
+  globalThis.fetch=async()=>new Response('unsafe',{headers:{'Content-Type':'text/html'}});
+  assert.equal((await e.fetch(new Request(url))).status,502);
+  globalThis.fetch=async()=>new Response(null,{status:302,headers:{Location:'https://evil.example'}});
+  assert.equal((await e.fetch(new Request(url))).status,502);
+ }finally{globalThis.fetch=original}
+});
+
+test('media rejects oversized prompts and chat session does not route generation',async()=>{
+ const {e,data}=engine();data.set('session',{phase:'ready',profile:'image',lastSeen:Date.now()});
+ const request=()=>new Request('https://jarvis.example.com/api/media/jobs',{method:'POST',body:'x'.repeat(20001)});
+ assert.equal((await e.fetch(request())).status,413);
+ data.set('session',{phase:'ready',profile:'chat',lastSeen:Date.now()});assert.equal((await e.fetch(request())).status,409);
+});
 
 function engine(){
  const data=new Map();
@@ -23,7 +65,7 @@ test('tunnel callback refuses credentials, redirects, IPs and arbitrary hosts',(
 });
 test('status never leaks tunnel or session keys',()=>{
  const s=publicState({phase:'ready',key:'secret',origin:'hidden',runId:'private',models:['coder']});
- assert.deepEqual(Object.keys(s).sort(),['message','models','phase','startedAt']);
+ assert.deepEqual(Object.keys(s).sort(),['message','models','phase','profile','startedAt']);
 });
 test('front end is available while engine routes require login and same-origin writes',async()=>{
  const {env}=engine();env.ASSETS={fetch:async()=>new Response('frontend')};
