@@ -31,14 +31,15 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-prompt]');
 
 // Recording starts only after a deliberate microphone click. Kaggle transcribes it with Whisper.
 const voiceSupported=!!(window.MediaRecorder&&navigator.mediaDevices?.getUserMedia&&window.isSecureContext);
-let dictation=null,voiceStream=null,voiceChunks=[];
+let dictation=null,voiceStream=null,voiceChunks=[],transcribing=false;
+function syncVoiceAvailability(){$('#voice').disabled=busy||!ready||!voiceSupported||transcribing}
 function voiceIdle(){
  $('#voice').setAttribute('aria-pressed','false');$('#voice').textContent='🎙 Dictar';
  $('#voice').setAttribute('aria-label','Dictar mensaje');$('#prompt').readOnly=false;
- $('#voice').disabled=busy||!ready||!voiceSupported;$('#send').disabled=busy||!ready;
+ syncVoiceAvailability();$('#send').disabled=busy||!ready;
 }
 function cancelDictation(){
- const active=dictation;dictation=null;voiceChunks=[];
+ const active=dictation;dictation=null;voiceChunks=[];transcribing=false;
  if(active&&active.state!=='inactive'){active.onstop=null;try{active.stop()}catch{}}
  if(voiceStream){voiceStream.getTracks().forEach(track=>track.stop());voiceStream=null}
  voiceIdle();$('#voiceStatus').textContent='';
@@ -46,6 +47,7 @@ function cancelDictation(){
 $('#voice').disabled=!voiceSupported;
 if(!voiceSupported)$('#voiceStatus').textContent='La grabación no está disponible en este navegador. Puedes escribir o usar el dictado del teclado de tu dispositivo.';
 async function transcribeRecording(blob){
+ transcribing=true;
  $('#voice').disabled=true;$('#voice').textContent='… Transcribiendo';$('#voice').setAttribute('aria-label','Transcribiendo audio');
  $('#voiceStatus').textContent='Transcribiendo con Whisper en Kaggle… La primera vez puede tardar un poco.';
  try{
@@ -54,7 +56,7 @@ async function transcribeRecording(blob){
   const draft=$('#prompt').value;$('#prompt').value=draft+(draft&&!/\s$/.test(draft)?' ':'')+text;
   $('#voiceStatus').textContent='Dictado listo. Revisa el texto y pulsa Enviar.';$('#prompt').focus();
  }catch(e){$('#voiceStatus').textContent=e.message}
- finally{voiceIdle()}
+ finally{transcribing=false;voiceIdle()}
 }
 $('#voice').onclick=async()=>{
  if(busy||!voiceSupported)return;
@@ -92,7 +94,7 @@ async function pollStatus(){
   $('#power').disabled=['starting','stopping','ready','unknown'].includes(s.phase);
   $('#power').textContent=s.phase==='starting'?'⏳ Iniciando…':s.phase==='ready'?'✓ IA encendida':s.phase==='unknown'?'Revisar Kaggle':'⏻ Encender IA';
   $('#disconnect').hidden=!['ready','starting','unknown'].includes(s.phase);
-  $('#voice').disabled=busy||!ready||!voiceSupported||!!dictation;$('#send').disabled=busy||!ready||!!dictation;$('#model').disabled=busy||!ready;
+  syncVoiceAvailability();$('#send').disabled=busy||!ready||!!dictation||transcribing;$('#model').disabled=busy||!ready;
   if(ready&&lastPhase!=='ready')await loadModels();
   lastPhase=s.phase;
  }catch(e){ready=false;$('#send').disabled=true;$('#notice').textContent=e.message}
