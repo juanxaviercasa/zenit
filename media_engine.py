@@ -222,10 +222,41 @@ def configure_wan():
     from wan.textimage2video import WanTI2V
     package.WanTI2V = WanTI2V
     import wan.modules.model as model_module
+    import wan.modules.t5 as t5_module
     from wan.configs import WAN_CONFIGS, SIZE_CONFIGS, SUPPORTED_SIZES, MAX_AREA_CONFIGS
     model_module.flash_attention = t4_attention
     torch.set_num_threads(4)
     WAN_CONFIGS['ti2v-5B'].param_dtype = torch.float16
+    if torch.cuda.device_count() >= 2:
+        def load_t5(self, text_len, dtype=None, device=None, checkpoint_path=None, tokenizer_path=None, shard_fn=None):
+            from accelerate import init_empty_weights
+            from wan.modules.tokenizers import HuggingfaceTokenizer
+            self.text_len, self.dtype = text_len, torch.float16
+            self.device = torch.device('cuda:1')
+            self.checkpoint_path, self.tokenizer_path = checkpoint_path, tokenizer_path
+            print('JARVIS cargando codificador en la segunda T4.', flush=True)
+            with init_empty_weights():
+                model = t5_module.umt5_xxl(encoder_only=True, return_tokenizer=False, dtype=torch.float16, device='meta').eval().requires_grad_(False)
+            weights = torch.load(checkpoint_path, map_location='cpu', mmap=True, weights_only=True)
+            converted = {}
+            for number, (key, value) in enumerate(weights.items()):
+                converted[key] = value.to(device=self.device, dtype=torch.float16)
+                if number % 100 == 0:
+                    print(f'JARVIS codificador: {number+1}/{len(weights)} tensores', flush=True)
+            model.load_state_dict(converted, assign=True)
+            self.model = model
+            self.tokenizer = HuggingfaceTokenizer(name=tokenizer_path, seq_len=text_len, clean='whitespace')
+            print('JARVIS codificador listo en la segunda T4.', flush=True)
+        original_encode = t5_module.T5EncoderModel.__call__
+        def encode_t5(self, texts, device):
+            print('JARVIS codificando descripción en GPU.', flush=True)
+            with torch.no_grad():
+                result = original_encode(self, texts, self.device)
+            if not all(torch.isfinite(item).all() for item in result):
+                raise RuntimeError('El codificador de Wan produjo valores no finitos en FP16')
+            return [item.to(device) for item in result]
+        t5_module.T5EncoderModel.__init__ = load_t5
+        t5_module.T5EncoderModel.__call__ = encode_t5
     SIZE_CONFIGS['640*384'] = (640, 384)
     MAX_AREA_CONFIGS['640*384'] = 640 * 384
     SUPPORTED_SIZES['ti2v-5B'] = (*SUPPORTED_SIZES['ti2v-5B'], '640*384')
