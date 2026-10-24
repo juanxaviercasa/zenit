@@ -89,6 +89,13 @@ sesión actual y espera su cierre. Se monta solamente el dataset correspondiente
 | Imagen | `flux1-schnell-pack` (GGUF Q4, CLIP, T5 y VAE locales) | ComfyUI + ComfyUI-GGUF, cuatro pasos, 512/768 px |
 | Video experimental | `wan22-ti2v-5b-video` (checkpoint original) | Wan2.2 nativo, 17 cuadros a 1280×704, CPU offload |
 
+El perfil FLUX prepara en GPU una copia FP16 del T5 FP8 original antes de
+habilitar el túnel. La copia queda en `/kaggle/temp/jarvis-flux-cache`, fuera
+del directorio de resultados y sin modificar el dataset original. ComfyUI usa
+cuatro hilos de CPU, gestión de memoria convencional y carga los componentes
+por etapas. Si la ejecución tarda más de 90 segundos, registra una captura de
+pila en `comfy.log` para diagnóstico; el cliente recibe solo etiquetas de progreso.
+
 Los motores multimedia usan revisiones fijas de sus repositorios. La cola de
 Kaggle conserva el trabajo si se detiene la espera o se recarga la página; el
 frontend recupera el trabajo de la misma sesión. Solo se permite una generación
@@ -174,6 +181,13 @@ túnel; el segundo devolvió la función correcta. Se añadió precarga del mode
 de código al arranque para mitigar ese caso. Después se validó un nuevo arranque
 completo: alcanzó la fase de precarga, conectó el túnel y la primera consulta
 de código respondió correctamente. La GPU se apagó al terminar la prueba.
+
+Se verificó también el perfil FLUX con los cuatro componentes del dataset
+`flux1-schnell-pack`: generó una imagen real de 512×512, la mostró en el chat y
+el botón **Descargar imagen** guardó el PNG correctamente. Se comprobó la
+recuperación de un trabajo al recargar la página. La primera carga de pesos
+todavía puede tardar varios minutos. La GPU se apagó al finalizar. El adaptador
+de video está implementado, pero todavía no tiene validación de inferencia real.
 
 
 ### Entrada por voz
