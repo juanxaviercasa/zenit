@@ -5,6 +5,9 @@ import os
 import platform
 from pathlib import Path
 import secrets
+import re
+import ipaddress
+from urllib.parse import urlparse
 import signal
 import sys
 
@@ -26,7 +29,21 @@ async def execute(job):
     key = os.environ['JARVIS_LLM_TOKEN']
     if job['kind'] == 'browser':
         from browser_use import Agent, Browser, ChatOpenAI
-        browser = Browser(headless=True, enable_default_extensions=False)
+        targets = re.findall(r'https?://[^\s<>"\]]+', job['prompt'])
+        domains = []
+        for target in targets:
+            host = urlparse(target).hostname or ''
+            if '.' not in host or host.endswith(('.local', '.internal')):
+                raise ValueError('Usa una dirección pública para la tarea de navegador')
+            try:
+                address = ipaddress.ip_address(host)
+            except ValueError:
+                address = None
+            if address and not address.is_global:
+                raise ValueError('No se permite navegar a redes internas')
+            domains.append(host)
+        browser = Browser(headless=True, enable_default_extensions=False,
+                          **({'allowed_domains': domains} if domains else {}))
         agent = Agent(task=job['prompt'], llm=ChatOpenAI(model=model, base_url=base, api_key=key),
                       browser=browser, use_vision=False, max_actions_per_step=3)
         try:

@@ -18,7 +18,7 @@ import time
 import uuid
 import zipfile
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, WebSocket
 from fastapi.responses import JSONResponse, FileResponse
 
 TOKEN = os.environ.get('AGENT_BRIDGE_TOKEN', '')
@@ -198,16 +198,19 @@ def archive_workspace(job):
 
 async def run(job):
     process = None
+    log = None
     try:
         async with LIMIT:
             job.update(status='running', stage='Preparando ' + job['kind'])
             save(job)
             interpreter = {'browser': os.environ.get('JARVIS_BROWSER_PYTHON'),
                            'coding': os.environ.get('JARVIS_CODING_PYTHON')}.get(job['kind']) or sys.executable
+            (ROOT/'logs').mkdir(exist_ok=True)
+            log = (ROOT/'logs'/(job['id']+'.log')).open('ab')
             process = await asyncio.create_subprocess_exec(
                 interpreter, str(Path(__file__).with_name('task_runner.py')),
                 stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.DEVNULL, start_new_session=True)
+                stderr=log, start_new_session=True)
             process.stdin.write(json.dumps(job).encode())
             await process.stdin.drain()
             process.stdin.close()
@@ -228,7 +231,8 @@ async def run(job):
                 raise RuntimeError('El agente no terminó correctamente; revisa el modelo y los servicios de Oracle.')
             if job['kind'] == 'coding':
                 job['artifact'] = await asyncio.to_thread(archive_workspace, job)
-            job.update(status='completed', stage='Completada')
+            job.update(status='completed' if job['kind']=='plan' else 'review',
+                       stage='Completada' if job['kind']=='plan' else 'Resultado del agente listo: verifica que cumple el objetivo.')
     except asyncio.CancelledError:
         job.update(status='cancelled', stage='Cancelada. Revisa las acciones ya realizadas.')
     except TimeoutError:
@@ -246,6 +250,8 @@ async def run(job):
                     os.killpg(process.pid, signal.SIGKILL)
                 await process.wait()
         save(job)
+        if log:
+            log.close()
 
 
 MEMORY = None
@@ -293,3 +299,21 @@ async def offer(request: Request):
         return await accept_offer(await body(request))
     except Exception:
         return JSONResponse({'detail': 'No se pudo iniciar la voz. Comprueba Pipecat, modelos de audio y la red WebRTC.'}, status_code=503)
+
+
+@app.websocket('/v1/voice/ws')
+async def voice_websocket(websocket: WebSocket):
+    if not hmac.compare_digest(websocket.headers.get('authorization', ''), 'Bearer '+TOKEN):
+        await websocket.close(code=1008)
+        return
+    from voice import run_websocket, SESSIONS
+    if os.environ.get('VOICE_ENABLED') != '1' or SESSIONS:
+        await websocket.close(code=1013)
+        return
+    await websocket.accept()
+    task = asyncio.current_task()
+    SESSIONS.add(task)
+    try:
+        await run_websocket(websocket)
+    finally:
+        SESSIONS.discard(task)
