@@ -4,6 +4,19 @@ import {equal,issueSession,validSession,tunnelOrigin,publicState} from './securi
 import worker,{KaggleEngine} from './worker.js';
 import {profiles} from './catalog.js';
 
+test('document extraction enforces session profile, file type and authenticated proxy',async()=>{
+ const {e,data}=engine(),original=globalThis.fetch;
+ const request=(type='application/pdf',body='%PDF-test')=>new Request('https://jarvis.example.com/api/documents/extract',{method:'POST',headers:{'Content-Type':type},body});
+ assert.equal((await e.fetch(request())).status,503);
+ data.set('session',{phase:'ready',profile:'video',lastSeen:Date.now()});assert.equal((await e.fetch(request())).status,409);
+ data.set('session',{phase:'ready',profile:'chat',origin:'https://a.trycloudflare.com',key:'private',lastSeen:Date.now()});
+ assert.equal((await e.fetch(request('text/html'))).status,415);
+ assert.equal((await e.fetch(request('application/pdf','x'.repeat(8000001)))).status,413);
+ try{globalThis.fetch=async(url,options)=>{assert.equal(url,'https://a.trycloudflare.com/v1/documents/extract');assert.equal(options.headers.Authorization,'Bearer private');assert.equal(options.redirect,'manual');return Response.json({text:'document text',truncated:false})};
+ const response=await e.fetch(request());assert.equal(response.status,200);assert.equal((await response.json()).text,'document text');
+ }finally{globalThis.fetch=original}
+});
+
 test('starting a media profile binds only its allowlisted dataset and server template',async()=>{
  const {e,data}=engine();let launch;
  e.kaggle=async(_,body)=>{launch=body;return {versionNumber:2}};
