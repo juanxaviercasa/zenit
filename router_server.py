@@ -172,21 +172,37 @@ def generate(body):
     messages = body['messages']
     prompt = next(m['content'] for m in reversed(messages) if m['role'] == 'user')
     model = select_model(prompt, body.get('model', 'jarvis-auto-router'), names)
-    response = requests.post(OLLAMA_URL + '/api/chat', json={
+    payload = {
         'model': model, 'messages': messages, 'stream': False, 'keep_alive': '5m',
         'options': {'temperature': 0.2 if 'coder' in model else 0.7},
-    }, timeout=(10, 110))
+    }
+    if body.get('tools'):
+        payload['tools'] = body['tools']
+    schema = body.get('response_format', {})
+    if schema.get('type') == 'json_schema':
+        payload['format'] = schema.get('json_schema', {}).get('schema', 'json')
+    elif schema.get('type') == 'json_object':
+        payload['format'] = 'json'
+    response = requests.post(OLLAMA_URL + '/api/chat', json=payload, timeout=(10, 110))
     response.raise_for_status()
     data = response.json()
     if data.get('error'):
         raise ValueError(str(data['error']))
     content = data.get('message', {}).get('content', '')
-    if not content:
+    calls = data.get('message', {}).get('tool_calls', [])
+    if not content and not calls:
         raise ValueError('El modelo no devolvió contenido')
+    message = {'role': 'assistant', 'content': content}
+    if calls:
+        message['tool_calls'] = [{'id': c.get('id') or 'call_' + str(time.time_ns()) + '_' + str(i),
+                                 'type': 'function', 'function': {
+                                     'name': c['function']['name'],
+                                     'arguments': json.dumps(c['function'].get('arguments', {}))}}
+                                for i, c in enumerate(calls)]
     return {'id': 'chatcmpl-' + str(time.time_ns()), 'object': 'chat.completion',
             'created': int(time.time()), 'model': model,
-            'choices': [{'index': 0, 'message': {'role': 'assistant', 'content': content},
-                         'finish_reason': 'stop'}]}
+            'choices': [{'index': 0, 'message': message,
+                         'finish_reason': 'tool_calls' if calls else 'stop'}]}
 
 
 @app.post('/v1/chat/completions')
@@ -206,10 +222,25 @@ async def chat(request: Request):
         messages = body.get('messages')
         if not isinstance(messages, list) or not messages or len(messages) > 200:
             raise ValueError('Envía entre 1 y 200 mensajes')
+        if body.get('tools') is not None and (not isinstance(body['tools'], list) or len(body['tools']) > 50):
+            raise ValueError('Máximo 50 herramientas')
         for message in messages:
-            if (not isinstance(message, dict) or message.get('role') not in ('user', 'assistant', 'system')
-                    or not isinstance(message.get('content'), str)):
-                raise ValueError('Este servidor acepta mensajes de texto con rol user, assistant o system')
+            if isinstance(message, dict) and isinstance(message.get('content'), list):
+                parts = message['content']
+                if any(not isinstance(p, dict) or p.get('type') != 'text' or not isinstance(p.get('text'), str) for p in parts):
+                    raise ValueError('Este perfil admite contenido de texto; no imágenes de visión')
+                message['content'] = '\n'.join(p['text'] for p in parts)
+            if (not isinstance(message, dict) or message.get('role') not in ('user', 'assistant', 'system', 'developer', 'tool')
+                    or not isinstance(message.get('content') or '', str)):
+                raise ValueError('Este servidor acepta mensajes de texto y resultados de herramientas')
+            if message['role'] == 'developer':
+                message['role'] = 'system'
+            if message.get('content') is None:
+                message['content'] = ''
+            for call in message.get('tool_calls', []):
+                args = call.get('function', {}).get('arguments')
+                if isinstance(args, str):
+                    call['function']['arguments'] = json.loads(args)
         if not any(m['role'] == 'user' for m in messages):
             raise ValueError('Falta un mensaje del usuario')
         async with generation_lock:

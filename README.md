@@ -211,3 +211,12 @@ Validación: pruebas del controlador, proxy de audio, grabación persistente has
 **Terminar**, permiso rechazado, cancelación y navegador incompatible. Se verificó
 también una grabación real: la respuesta de Whisper llegó al editor del dominio
 y la GPU se apagó al finalizar.
+# Espacio de trabajo y agentes
+
+La ampliación añade proyectos con conversaciones persistentes, recuerdos
+editables, conectores OAuth de GitHub/Drive y un panel de tareas. Los adaptadores
+de Browser Use, OpenHands, Pipecat y Mem0 se ejecutan en Oracle y requieren
+instalación y verificación en ese servidor; no funcionan dentro del Worker.
+Consulta [INTEGRATIONS.md](INTEGRATIONS.md) para arquitectura, permisos,
+almacenamiento, instalación y límites reales de esta integración.
+

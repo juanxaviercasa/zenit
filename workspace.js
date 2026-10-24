@@ -1,0 +1,73 @@
+// Separate UI for the persistent workspace. No provider tokens enter the browser.
+(() => {
+ const $=s=>document.querySelector(s);
+ const dialog=document.createElement('dialog');dialog.id='workspaceDialog';
+ dialog.innerHTML=`<div class="workspace-heading"><h2>Tu espacio de trabajo</h2><button id="workspaceClose" type="button">Cerrar</button></div>
+ <nav class="workspace-tabs" aria-label="Secciones del espacio"><button data-tab="projects">Proyectos</button><button data-tab="connectors">Conectores</button><button data-tab="tasks">Agentes y tareas</button><button data-tab="memory">Memoria</button><button data-tab="voice">Conversación por voz</button></nav>
+ <p id="workspaceNotice" role="status"></p><div id="workspaceContent"></div>`;
+ document.body.append(dialog);
+ const style=document.createElement('style');style.textContent=`#workspaceDialog{width:min(900px,95vw);max-width:900px;max-height:90dvh;overflow:auto}#workspaceDialog p{line-height:1.6;color:#b5c3bc}#workspaceDialog input,#workspaceDialog textarea{display:block;width:100%;border:1px solid #43534b;border-radius:8px;padding:12px;margin:12px 0;background:#111719;color:#fff}#workspaceDialog input[type=checkbox]{display:inline;width:auto;margin:0 8px 0 0}#workspaceDialog textarea{min-height:110px}.workspace-heading,.workspace-tabs,.workspace-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.workspace-heading{justify-content:space-between}.workspace-tabs{padding:12px 0;border-bottom:1px solid #35433a}.workspace-tabs button[aria-current=true]{background:#34483a}.workspace-card{border:1px solid #35433a;border-radius:12px;padding:16px;margin-top:14px}.workspace-card h3{margin-top:0}.workspace-card pre{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.6 system-ui}.workspace-card small{color:#a7b8ae}.workspace-card a{display:block;margin:10px 0}#workspaceNotice{color:#dfc49d!important}#workspaceButton{font-size:12px}`;document.head.append(style);
+ const button=document.createElement('button');button.id='workspaceButton';button.type='button';button.textContent='Espacio de trabajo';$('.tool-row').append(button);
+ let tab='projects',timer=null,workspace=null,voicePeer=null,voiceStream=null,voiceAudio=null,voiceStarting=false;
+ async function api(path,options={}){const res=await fetch(path,{...options,headers:{'Content-Type':'application/json',...options.headers}});const data=await res.json();if(!res.ok)throw Error(data.detail||'No se pudo completar la operación');return data}
+ function notice(message){$('#workspaceNotice').textContent=message}
+ function node(tag,text){const el=document.createElement(tag);el.textContent=text;return el}
+ function action(text,fn){const el=node('button',text);el.type='button';el.onclick=async()=>{el.disabled=true;try{await fn()}catch(e){notice(e.message)}finally{el.disabled=false}};return el}
+ function card(title,text){const el=document.createElement('section');el.className='workspace-card';el.append(node('h3',title));if(text)el.append(node('p',text));$('#workspaceContent').append(el);return el}
+ async function refresh(){clearTimeout(timer);$('#workspaceContent').replaceChildren();notice('');for(const b of dialog.querySelectorAll('[data-tab]'))b.setAttribute('aria-current',String(b.dataset.tab===tab));try{workspace=await api('/api/workspace');await ({projects,connectors,tasks,memory,voice})[tab]()}catch(e){notice(e.message)}}
+ button.onclick=()=>{dialog.showModal();refresh()};$('#workspaceClose').onclick=()=>dialog.close();dialog.addEventListener('close',()=>{clearTimeout(timer);stopVoice()});
+ for(const b of dialog.querySelectorAll('[data-tab]'))b.onclick=()=>{tab=b.dataset.tab;refresh()};
+ async function projects(){
+  const section=card('Proyectos guardados en Cloudflare','Guarda y recupera conversaciones desde cualquier dispositivo. El historial local solo cambia cuando eliges cargar un proyecto. Los archivos y resultados multimedia no se incluyen en esta copia.');
+  const name=document.createElement('input');name.placeholder='Nombre del proyecto';name.maxLength=100;name.setAttribute('aria-label','Nombre del proyecto');section.append(name,action('Crear proyecto',async()=>{await api('/api/projects',{method:'POST',body:JSON.stringify({name:name.value})});await refresh()}));
+  const {projects:items}=await api('/api/projects');for(const project of items){const row=card(project.name);row.append(action('Guardar historial actual',async()=>{await api('/api/projects/'+project.id+'/conversations',{method:'PUT',body:JSON.stringify({conversations:window.JarvisWorkspace.getConversations()})});notice('Conversaciones guardadas en Cloudflare.')}),action('Cargar conversaciones',async()=>{const result=await api('/api/projects/'+project.id+'/conversations');if(!result.conversations.length){notice('Este proyecto todavía no tiene conversaciones.');return}if(confirm('¿Combinar las conversaciones de este proyecto con las de este navegador?')){window.JarvisWorkspace.importConversations(result.conversations);notice('Conversaciones recuperadas.')}}))}
+ }
+ async function connectors(){
+  for(const [id,title,detail]of [['github','GitHub','Consulta tus repositorios públicos. Esta conexión no solicita permiso para escribir código ni acceder a repositorios privados.'],['drive','Google Drive','Accede a los archivos creados o autorizados para JARVIS. Puedes guardar la conversación actual como texto.']]){
+   const status=workspace.connections[id],section=card(title,detail);section.append(node('p',status.connected?'Cuenta conectada':status.configured?'Lista para conectar':'Falta registrar la aplicación OAuth del proveedor'));
+   section.append(action(status.connected?'Volver a autorizar':'Conectar cuenta',async()=>{const {url}=await api('/api/connectors/'+id+'/authorize',{method:'POST',body:'{}'});window.location.assign(url)}));
+   if(status.connected){section.append(action('Desconectar',async()=>{await api('/api/connectors/'+id+'/disconnect',{method:'POST',body:'{}'});await refresh()}),action('Ver contenido',async()=>{const {files}=await api('/api/connectors/'+id+'/files');const list=document.createElement('div');if(!files.length)list.append(node('p','No hay archivos visibles para esta aplicación.'));for(const file of files){const url=file.url&&new URL(file.url);if(url?.protocol==='https:'){const link=node('a',file.name);link.href=url.href;link.target='_blank';link.rel='noopener noreferrer';list.append(link)}else list.append(node('p',file.name))}section.append(list)}));
+    if(id==='drive')section.append(action('Guardar conversación actual en Drive',async()=>{const chat=window.JarvisWorkspace.getCurrent();if(!chat?.messages.length)throw Error('Primero abre una conversación con mensajes.');await api('/api/connectors/drive/upload',{method:'POST',body:JSON.stringify({name:chat.title+'.txt',text:chat.messages.map(m=>(m.role==='user'?'Tú':'JARVIS')+': '+m.content).join('\n\n')})});notice('Conversación guardada en Drive.')}));
+   }
+  }
+ }
+ async function memory(){
+  const section=card('Lo que JARVIS recuerda','Los recuerdos se guardan en Cloudflare. Tú eliges qué añadir y borrar; no se extraen datos automáticamente de tus conversaciones.');
+  const label=document.createElement('label'),enabled=document.createElement('input');enabled.type='checkbox';enabled.checked=localStorage.getItem('jarvis-use-memory')==='true';enabled.onchange=()=>localStorage.setItem('jarvis-use-memory',String(enabled.checked));label.append(enabled,document.createTextNode('Incluir estos recuerdos como contexto en mis mensajes'));section.append(label);
+  const text=document.createElement('textarea');text.maxLength=2000;text.placeholder='Por ejemplo: prefiero explicaciones en español y desarrollo con Python.';text.setAttribute('aria-label','Nuevo recuerdo');section.append(text,action('Guardar recuerdo',async()=>{await api('/api/memory',{method:'POST',body:JSON.stringify({text:text.value})});await refresh()}));
+  if(workspace.oracleConfigured){section.append(action('Guardar también en Mem0',async()=>{await api('/api/semantic-memory',{method:'POST',body:JSON.stringify({text:text.value})});notice('Recuerdo guardado en Mem0, en Oracle.')}),action('Buscar en Mem0',async()=>{const result=await api('/api/semantic-memory/search',{method:'POST',body:JSON.stringify({text:text.value})});const list=card('Resultados semánticos');for(const item of result.results||[])list.append(node('p',item.memory||item.text||''));if(!result.results?.length)list.append(node('p','Sin resultados.'))}))}
+  const {memories}=await api('/api/memory');for(const item of memories){const row=card('Recuerdo',item.text);row.append(action('Borrar',async()=>{await api('/api/memory/'+item.id,{method:'DELETE'});await refresh()}))}
+ }
+ async function tasks(){
+  const section=card('Agentes y tareas','Planifica un objetivo, realiza una tarea en el navegador de Oracle o programa en un contenedor independiente. Enciende antes el perfil de conversación de Kaggle.');
+  if(!workspace.oracleConfigured){section.append(node('p','Pendiente: instalar el servicio en Oracle y enlazarlo con Cloudflare.'));return}
+  const health=await api('/api/agents/health');section.append(node('small','Oracle conectado · '+Object.entries(health.versions||{}).map(([k,v])=>k+' '+(v||'no instalado')).join(' · ')));
+  const kind=document.createElement('select');kind.setAttribute('aria-label','Tipo de agente');for(const [id,title]of [['plan','Planificar'],['browser','Navegador · Browser Use'],['coding','Programar · OpenHands']]){const option=node('option',title);option.value=id;kind.append(option)}
+  const prompt=document.createElement('textarea');prompt.maxLength=10000;prompt.placeholder='Describe el objetivo, los sitios o el repositorio y lo que consideras un resultado correcto.';prompt.setAttribute('aria-label','Objetivo de la tarea');
+  const confirmed=document.createElement('input');confirmed.type='checkbox';const label=document.createElement('label');label.append(confirmed,document.createTextNode('Autorizo las acciones descritas para esta tarea. No incluyas compras, publicaciones ni borrados que no quieras realizar.'));
+  section.append(document.createElement('br'),kind,prompt,label,document.createElement('br'),action('Iniciar tarea',async()=>{const job=await api('/api/tasks',{method:'POST',body:JSON.stringify({kind:kind.value,prompt:prompt.value,confirmed:confirmed.checked})});prompt.value='';notice('Tarea creada: '+job.id);await updateTasks()}));
+  const list=document.createElement('div');list.id='workspaceTasks';$('#workspaceContent').append(list);await updateTasks();
+ }
+ async function updateTasks(){
+  if(!dialog.open||tab!=='tasks')return;clearTimeout(timer);
+  try{const result=await api('/api/tasks');const list=$('#workspaceTasks');if(!list)return;list.replaceChildren();for(const task of result.tasks||[]){const row=document.createElement('section');row.className='workspace-card';row.append(node('h3',task.prompt.slice(0,100)),node('p',task.status+' · '+task.stage));for(const event of (task.events||[]).slice(-5))row.append(node('small',event.text),document.createElement('br'));if(task.result)row.append(node('pre',task.result));if(task.artifact){const download=node('a','Descargar proyecto ZIP');download.href='/api/tasks/'+task.id+'/artifact';download.download='jarvis-project.zip';row.append(download)}if(['queued','running'].includes(task.status))row.append(action('Cancelar tarea',async()=>{await api('/api/tasks/'+task.id+'/cancel',{method:'POST',body:'{}'});await updateTasks()}));list.append(row)}if((result.tasks||[]).some(t=>['queued','running'].includes(t.status)))timer=setTimeout(updateTasks,4000)}catch(e){notice(e.message)}
+ }
+ async function voice(){
+  const section=card('Hablar con JARVIS','Conversación de audio mediante Pipecat: Whisper reconoce tu voz, tu modelo de Kaggle responde y Kokoro genera la voz. El audio no se guarda como archivo.');
+  section.append(node('p','Necesita el servicio de Oracle activo, el perfil de conversación encendido en Kaggle y acceso de red WebRTC. El modelo responde por turnos; la primera respuesta puede tardar en cargar.'));
+  section.append(action('Iniciar conversación por voz',startVoice),action('Terminar llamada',()=>{stopVoice();notice('Llamada terminada.')}));
+  if(voicePeer)section.append(node('p','Hay una llamada iniciada. Puedes terminarla aquí o cerrar este panel.'));
+ }
+ function stopVoice(){voicePeer?.close();voicePeer=null;voiceStream?.getTracks().forEach(t=>t.stop());voiceStream=null;if(voiceAudio){voiceAudio.srcObject=null;voiceAudio.remove();voiceAudio=null}}
+ async function startVoice(){
+  if(voicePeer||voiceStarting)return;voiceStarting=true;
+  try{const health=await api('/api/agents/health');if(!health.voiceEnabled)throw Error('Activa y verifica Pipecat en Oracle antes de iniciar la llamada.');const status=await api('/api/status');if(status.phase!=='ready'||status.profile!=='chat')throw Error('Enciende Conversación y código en Kaggle antes de llamar.');
+   voiceStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}});voicePeer=new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'}]});const peer=voicePeer;
+   for(const track of voiceStream.getTracks())peer.addTrack(track,voiceStream);peer.createDataChannel('data');voiceAudio=document.createElement('audio');voiceAudio.autoplay=true;voiceAudio.controls=true;dialog.append(voiceAudio);peer.ontrack=e=>{voiceAudio.srcObject=e.streams[0]||new MediaStream([e.track]);voiceAudio.play().catch(()=>notice('Pulsa reproducir en el control de audio para escuchar.'))};
+   peer.onconnectionstatechange=()=>{notice('Voz: '+peer.connectionState);if(['failed','closed'].includes(peer.connectionState))stopVoice()};
+   await peer.setLocalDescription(await peer.createOffer());if(peer.iceGatheringState!=='complete')await new Promise((resolve,reject)=>{const timeout=setTimeout(()=>{peer.removeEventListener('icegatheringstatechange',changed);reject(Error('No se pudo preparar la conexión WebRTC.'))},12000);function changed(){if(peer.iceGatheringState==='complete'){clearTimeout(timeout);peer.removeEventListener('icegatheringstatechange',changed);resolve()}}peer.addEventListener('icegatheringstatechange',changed)});
+   const answer=await api('/api/voice/offer',{method:'POST',body:JSON.stringify({sdp:peer.localDescription.sdp,type:'offer'})});await peer.setRemoteDescription({sdp:answer.sdp,type:answer.type});notice('Conectando audio con Oracle…');
+  }catch(e){stopVoice();throw e}finally{voiceStarting=false}
+ }
+ window.addEventListener('pagehide',stopVoice);
+})();

@@ -12,3 +12,6 @@ execFileSync(process.execPath,['--check','--input-type=module'],{input:js,stdio:
 console.log('Worker and frontend syntax checked; Kaggle template built.');
 
 await mkdir('public',{recursive:true});await copyFile('index.html','public/index.html');
+
+execFileSync(process.execPath,['--check','workspace.js'],{stdio:'inherit'});
+await copyFile('workspace.js','public/workspace.js');

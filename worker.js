@@ -1,6 +1,7 @@
 import {runner,router,media} from './runner-template.js';
 import {profiles,publicCatalog} from './catalog.js';
 import {equal,issueSession,validSession,tunnelOrigin,publicState} from './security.js';
+import {platform} from './platform.js';
 const json=(body,status=200,headers={})=>Response.json(body,{status,headers:{'Cache-Control':'no-store',...headers}});
 const rpc='https://api.kaggle.com/v1/kernels.KernelsApiService/';
 function configured(env){return Boolean(env.ADMIN_PASSWORD?.length>=16&&env.SESSION_SECRET?.length>=32&&env.KAGGLE_API_TOKEN&&env.APP_ORIGIN&&env.KAGGLE_KERNEL)}
@@ -12,12 +13,32 @@ export default {
       // The previous controller was shut down before activating this profile-aware instance.
       const engine=env.ENGINE.get(env.ENGINE.idFromName('personal-v5-multimodal'));
       if(path==='/api/internal/heartbeat')return engine.fetch(request);
+      if(path==='/api/internal/agents/heartbeat'){
+        if(request.method!=='POST'||!env.AGENT_BRIDGE_TOKEN||!await equal(request.headers.get('Authorization'),'Bearer '+env.AGENT_BRIDGE_TOKEN))return json({detail:'No autorizado'},401);
+        return engine.fetch(request);
+      }
+      if(path==='/api/internal/llm/chat/completions'){
+        if(request.method!=='POST'||!env.AGENT_LLM_TOKEN||!await equal(request.headers.get('Authorization'),'Bearer '+env.AGENT_LLM_TOKEN))return json({detail:'No autorizado'},401);
+        const raw=await request.text();if(raw.length>1000000)return json({detail:'Petición demasiado grande'},413);
+        let body;try{body=JSON.parse(raw)}catch{return json({detail:'JSON inválido'},400)}
+        const response=await engine.fetch(new Request(u.origin+'/api/chat/completions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...body,stream:false})}));
+        if(!body.stream||!response.ok)return response;
+        const result=await response.json(),message=result.choices[0].message;
+        if(message.tool_calls)message.tool_calls=message.tool_calls.map((call,index)=>({...call,index}));
+        const chunk={id:result.id,object:'chat.completion.chunk',created:result.created,model:result.model,choices:[{index:0,delta:message,finish_reason:null}]};
+        const end={...chunk,choices:[{index:0,delta:{},finish_reason:result.choices[0].finish_reason}]};
+        return new Response('data: '+JSON.stringify(chunk)+'\n\ndata: '+JSON.stringify(end)+'\n\ndata: [DONE]\n\n',{headers:{'Content-Type':'text/event-stream','Cache-Control':'no-store'}});
+      }
       if(path==='/api/session'&&request.method==='GET')return json({configured:configured(env),bootstrapRevision:runner.includes('registration_deadline')?'tunnel-retry-v3':'legacy',authenticated:await validSession(request.headers.get('Cookie'),env.SESSION_SECRET)});
       if(!configured(env))return json({detail:'Falta configurar los secretos del Worker.'},503);
+      // OAuth returns cross-site without the Strict session cookie; one-use state
+      // was created by an authenticated POST and is verified inside the controller.
+      if(/^\/api\/connectors\/(github|drive)\/callback$/.test(path)&&request.method==='GET')return engine.fetch(request);
       if(request.method!=='GET'&&request.headers.get('Origin')!==u.origin)return json({detail:'Origen no autorizado'},403);
       if(path==='/api/login'&&request.method==='POST')return engine.fetch(request);
       if(path==='/api/logout'&&request.method==='POST')return json({ok:true},200,{'Set-Cookie':'jarvis_session=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0'});
       if(!await validSession(request.headers.get('Cookie'),env.SESSION_SECRET))return json({detail:'Inicia sesión para controlar tu IA'},401);
+      if(/^\/api\/(workspace|projects|memory|connectors|agents|tasks|voice|semantic-memory)(\/|$)/.test(path))return engine.fetch(request);
       if(path==='/api/catalog'&&request.method==='GET')return json({profiles:publicCatalog()});
       if(path==='/api/start'&&request.method==='POST'){
         // The current Worker supplies the template; clients cannot override executable code.
@@ -57,6 +78,13 @@ export class KaggleEngine {
     const path=new URL(request.url).pathname,method=request.method;
     if(path==='/api/login'&&method==='POST')return this.login(request);
     if(path==='/api/internal/heartbeat'&&method==='POST')return this.heartbeat(request);
+    if(path==='/api/internal/agents/heartbeat'&&method==='POST'){
+      const raw=await request.text();if(raw.length>2000)return json({detail:'Petición demasiado grande'},413);
+      let origin;try{origin=tunnelOrigin(JSON.parse(raw).origin)}catch{return json({detail:'Túnel inválido'},400)}
+      try{const response=await fetch(origin+'/health',{headers:{Authorization:'Bearer '+this.env.AGENT_BRIDGE_TOKEN},redirect:'manual',signal:AbortSignal.timeout(10000)});if(!response.ok)return json({detail:'Oracle aún no está disponible'},503)}catch{return json({detail:'No se pudo comprobar Oracle'},503)}
+      await this.ctx.storage.put('agentBridge',{origin,lastSeen:Date.now()});return json({ok:true});
+    }
+    if(/^\/api\/(workspace|projects|memory|connectors|agents|tasks|voice|semantic-memory)(\/|$)/.test(path))return platform(request,this.ctx,this.env);
     if(path==='/api/status'&&method==='GET')return this.status();
     if(path==='/api/start'&&method==='POST'){
       if(this.starting)return this.starting.then(s=>json(s,202));
