@@ -24,5 +24,5 @@ export function tunnelOrigin(value){
   return u.origin;
 }
 export function publicState(s){
-  return {phase:s?.phase||'off',message:s?.message||'Kaggle está apagado',startedAt:s?.startedAt||null,models:s?.phase==='ready'?s.models||[]:[]};
+  return {phase:s?.phase||'off',profile:s?.profile||'chat',message:s?.message||'Kaggle está apagado',startedAt:s?.startedAt||null,models:s?.phase==='ready'?s.models||[]:[]};
 }
