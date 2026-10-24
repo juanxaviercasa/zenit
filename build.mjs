@@ -28,3 +28,6 @@ await copyFile('dataset-inventory.json','public/dataset-inventory.json');
 
 execFileSync(process.execPath,['--check','navigation.js'],{stdio:'inherit'});
 await copyFile('navigation.js','public/navigation.js');
+
+execFileSync(process.execPath,['--check','app-menu.js'],{stdio:'inherit'});
+await copyFile('app-menu.js','public/app-menu.js');

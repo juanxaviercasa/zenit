@@ -15,7 +15,7 @@
  function action(text,fn){const el=node('button',text);el.type='button';el.onclick=async()=>{el.disabled=true;try{await fn()}catch(e){notice(e.message)}finally{el.disabled=false}};return el}
  function card(title,text){const el=document.createElement('section');el.className='workspace-card';el.append(node('h3',title));if(text)el.append(node('p',text));$('#workspaceContent').append(el);return el}
  async function refresh(){clearTimeout(timer);$('#workspaceContent').replaceChildren();notice('');for(const b of dialog.querySelectorAll('[data-tab]'))b.setAttribute('aria-current',String(b.dataset.tab===tab));try{workspace=await api('/api/workspace');await ({projects,connectors,accounts,tasks,memory,voice})[tab]()}catch(e){notice(e.message)}}
- document.addEventListener('jarvis-open-workspace',e=>{tab=e.detail.tab;dialog.showModal();refresh()});
+ document.addEventListener('jarvis-open-workspace',e=>{tab=e.detail.tab;dialog.showModal();refresh().then(()=>{if(e.detail.create)dialog.querySelector('input[aria-label="Nombre del proyecto"]')?.focus()})});
  button.onclick=()=>{dialog.showModal();refresh()};$('#workspaceClose').onclick=()=>dialog.close();dialog.addEventListener('close',()=>{clearTimeout(timer);stopVoice()});
  for(const b of dialog.querySelectorAll('[data-tab]'))b.onclick=()=>{tab=b.dataset.tab;refresh()};
  async function projects(){
