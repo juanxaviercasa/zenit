@@ -9,9 +9,9 @@ export default {
     const u=new URL(request.url),path=u.pathname;
     try{
       if(!path.startsWith('/api/'))return env.ASSETS.fetch(request);
-      const engine=env.ENGINE.get(env.ENGINE.idFromName('personal'));
+      const engine=env.ENGINE.get(env.ENGINE.idFromName('personal-v2'));
       if(path==='/api/internal/heartbeat')return engine.fetch(request);
-      if(path==='/api/session'&&request.method==='GET')return json({configured:configured(env),authenticated:await validSession(request.headers.get('Cookie'),env.SESSION_SECRET)});
+      if(path==='/api/session'&&request.method==='GET')return json({configured:configured(env),bootstrapRevision:runner.includes('apt-get')?'zstd-v2':'legacy',authenticated:await validSession(request.headers.get('Cookie'),env.SESSION_SECRET)});
       if(!configured(env))return json({detail:'Falta configurar los secretos del Worker.'},503);
       if(request.method!=='GET'&&request.headers.get('Origin')!==u.origin)return json({detail:'Origen no autorizado'},403);
       if(path==='/api/login'&&request.method==='POST')return engine.fetch(request);
