@@ -47,7 +47,7 @@ export default {
       }
       if(path==='/api/documents/extract'&&request.method==='POST')return workspace.fetch(request);
       if(/^\/api\/(workspace|projects|memory|connectors|agents|tasks|voice|semantic-memory)(\/|$)/.test(path))return workspace.fetch(request);
-      if(path==='/api/catalog'&&request.method==='GET')return json({profiles:publicCatalog()});
+      if(path==='/api/catalog'&&request.method==='GET')return json({profiles:publicCatalog().map(p=>({...p,account:(env['KAGGLE_KERNEL_'+p.id.toUpperCase()]||env.KAGGLE_KERNEL).split('/')[0]}))});
       if(path==='/api/start'&&request.method==='POST'){
         // The current Worker supplies the template; clients cannot override executable code.
         const headers=new Headers(request.headers);headers.set('Content-Type','application/json');

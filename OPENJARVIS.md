@@ -6,7 +6,7 @@ Licencia del proyecto de referencia: Apache-2.0. Esta entrega implementa las ide
 
 ## Incorporado en esta entrega
 
-- **Recetas editables** en Espacio de trabajo → Agentes y tareas: plan de proyecto, investigar una página, crear y probar código, revisar código. Son instrucciones iniciales; no ejecutan nada hasta que el usuario inicia la tarea. Los marcadores entre corchetes se deben completar.
+- **Recetas editables** en los botones Planificar, Programar y Navegador: plan de proyecto, investigar una página, crear y probar código, revisar código. Son instrucciones iniciales; no ejecutan nada hasta que el usuario inicia la tarea. Los marcadores entre corchetes se deben completar.
 - **Enrutamiento por tarea**: Hermes para planificación y navegador; Qwen Coder para programación. El usuario puede elegir uno de los dos. Oracle valida una lista cerrada y registra modelo y motivo. El motor Kaggle mantiene la comprobación de disponibilidad y no sustituye silenciosamente un modelo explícito.
 - **Registro exportable**: modelo elegido, eventos reportados, resultado, espera en cola y duración de ejecución. Se puede descargar JSON por tarea. Las métricas se guardan en SQLite en Oracle junto a la tarea; no se envían a un servicio analítico. El registro exportado contiene el objetivo y resultado: compártelo solo si lo deseas. No recoge contraseñas, tokens, audio ni razonamiento interno deliberadamente.
 

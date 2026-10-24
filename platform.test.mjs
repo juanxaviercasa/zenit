@@ -103,3 +103,8 @@ test('browser screenshots are served as private images rather than JSON',async()
  try{globalThis.fetch=async()=>new Response('jpeg',{headers:{'Content-Type':'image/jpeg'}});const response=await platform(new Request(env.APP_ORIGIN+'/api/tasks/'+crypto.randomUUID()+'/screen'),ctx,env);assert.equal(response.headers.get('Content-Type'),'image/jpeg');assert.equal(response.headers.get('Cache-Control'),'no-store');assert.equal(await response.text(),'jpeg');
  }finally{globalThis.fetch=original}
 });
+
+test('team registry exposes setup status without exposing stored API tokens',async()=>{
+ const {call,env}=setup();env.KAGGLE_TEAM_REGISTRY=JSON.stringify([{id:'cuenta_2',username:'team-user',credentialVerified:true,gpuVerified:false}]);env.KAGGLE_TEAM_2_API_TOKEN='never-expose-this-token';
+ const response=await(await call('/api/workspace')).text();assert.ok(!response.includes('never-expose-this-token'));const data=JSON.parse(response);assert.equal(data.team[0].configured,true);assert.equal(data.team[0].gpuVerified,false);
+});

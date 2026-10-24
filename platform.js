@@ -31,7 +31,7 @@ export async function platform(request,ctx,env){
   if(!env.AGENT_BRIDGE_URL){const registration=await store.get('agentBridge');if(registration&&Date.now()-registration.lastSeen<120000)env={...env,AGENT_BRIDGE_URL:registration.origin}}
   if(path==='/api/workspace'&&method==='GET'){
    const connections={};for(const [id,p]of Object.entries(providers))connections[id]={configured:Boolean(env[p.prefix+'_CLIENT_ID']&&env[p.prefix+'_CLIENT_SECRET']),connected:Boolean(await store.get('connector:'+id))};
-   return reply({connections,oracleConfigured:Boolean(env.AGENT_BRIDGE_URL&&env.AGENT_BRIDGE_TOKEN),storage:'Cloudflare Durable Object',capabilities:['projects','memory','oauth','tasks','browser','coding','voice']});
+   return reply({connections,oracleConfigured:Boolean(env.AGENT_BRIDGE_URL&&env.AGENT_BRIDGE_TOKEN),team:JSON.parse(env.KAGGLE_TEAM_REGISTRY||'[]').map(account=>({...account,configured:Boolean(env['KAGGLE_TEAM_'+account.id.split('_').pop()+'_API_TOKEN'])})),storage:'Cloudflare Durable Object',capabilities:['projects','memory','oauth','tasks','browser','coding','voice']});
   }
   if(path==='/api/projects'){
    if(method==='GET')return reply({projects:await store.get('projects')||[]});
