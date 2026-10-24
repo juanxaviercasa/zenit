@@ -151,13 +151,13 @@ async def chat(request: Request):
 def transcribe_audio(path):
     global whisper_model
     if whisper_model is None:
-        from faster_whisper import WhisperModel
-        # CTranslate2's CUDA runtime can terminate the whole router on mismatched
-        # notebook drivers. CPU int8 is slower but keeps chat and transcription stable.
-        whisper_model = WhisperModel('base', device='cpu', compute_type='int8')
-    segments, _ = whisper_model.transcribe(path, language='es', vad_filter=True,
-                                           beam_size=5, condition_on_previous_text=False)
-    return ' '.join(segment.text.strip() for segment in segments if segment.text.strip()).strip()
+        import whisper
+        # PyTorch CPU avoids native CTranslate2 crashes that can terminate the
+        # router and surface only as a tunnel-level 502 on some Kaggle images.
+        whisper_model = whisper.load_model('base', device='cpu')
+    result = whisper_model.transcribe(path, language='es', fp16=False,
+                                      condition_on_previous_text=False)
+    return str(result.get('text', '')).strip()
 
 
 @app.post('/v1/audio/transcriptions')
