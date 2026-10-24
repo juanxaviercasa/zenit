@@ -128,6 +128,16 @@ try:
     if warmed.json().get('error'):
         raise RuntimeError('El modelo no pudo cargarse en memoria')
     check_stop()
+
+    # Download and validate the speech model before exposing the tunnel. Loading
+    # it for the first time inside a request can make a quick tunnel return 502.
+    message = 'Preparando el modelo de voz para dictado'
+    command([
+        sys.executable, '-c',
+        "from faster_whisper import WhisperModel; "
+        "WhisperModel('base', device='cpu', compute_type='int8')",
+    ], timeout=900)
+    check_stop()
     Path('/kaggle/working/router_server.py').write_text(ROUTER_SOURCE)
     # The permanent frontend is hosted in Cloudflare; only the protected API is used here.
     Path('/kaggle/working/index.html').write_text('<!doctype html><title>JARVIS engine</title>JARVIS engine')
