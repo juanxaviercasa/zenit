@@ -135,21 +135,21 @@ $('#catalogButton').onclick=()=>$('#catalogDialog').showModal();$('#closeCatalog
 $('#mode').onchange=()=>{cancelDictation();clearAttachments();syncTools()};
 function clearAttachments(){attachments=[];$('#files').value='';renderAttachments()}
 function renderAttachments(){const list=$('#attachments');list.replaceChildren();attachments.forEach((a,i)=>{const chip=document.createElement('span');chip.className='attachment';chip.append(document.createTextNode(a.name));const remove=document.createElement('button');remove.type='button';remove.textContent='×';remove.setAttribute('aria-label','Quitar '+a.name);remove.onclick=()=>{attachments.splice(i,1);renderAttachments()};chip.append(remove);list.append(chip)})}
-function composeMessage(text){if(!attachments.length)return text;return (text||'Analiza los archivos adjuntos.')+'\\n\\n'+attachments.map(a=>'Archivo: '+a.name+'\\n<archivo_adjunto>\\n'+a.text+'\\n</archivo_adjunto>').join('\\n\\n')}
+function composeMessage(text){if(!attachments.length)return text;return (text||'Analiza los archivos adjuntos.')+'\n\n'+attachments.map(a=>'Archivo: '+a.name+'\n<archivo_adjunto>\n'+a.text+'\n</archivo_adjunto>').join('\n\n')}
 $('#attach').onclick=()=>$('#files').click();
 $('#files').onchange=async()=>{
  const files=[...$('#files').files];$('#notice').textContent='';
  for(const file of files){
   try{
-   if(/\\.(wav|mp3|m4a|webm|ogg)$/i.test(file.name)){
+   if(/\.(wav|mp3|m4a|webm|ogg)$/i.test(file.name)){
     if(!ready||activeProfile!=='chat')throw Error('Enciende Conversación y código para transcribir un audio.');
     if(file.size>8000000)throw Error('El audio supera 8 MB.');
     await transcribeRecording(new Blob([file],{type:file.type.startsWith('audio/')?file.type:({'mp3':'audio/mpeg','m4a':'audio/mp4','wav':'audio/wav','ogg':'audio/ogg','webm':'audio/webm'}[file.name.split('.').pop().toLowerCase()])}));continue;
    }
    if(attachments.length>=3)throw Error('Puedes adjuntar hasta tres archivos de texto por mensaje.');
-   if(!/\\.(txt|md|csv|json|py|js|ts|html|css|sql|yaml|yml|xml|log|sh|rs|go|java|c|cpp)$/i.test(file.name))throw Error('Este adjunto admite texto y código. PDF, imágenes y documentos Office requieren un motor de lectura adicional.');
+   if(!/\.(txt|md|csv|json|py|js|ts|html|css|sql|yaml|yml|xml|log|sh|rs|go|java|c|cpp)$/i.test(file.name))throw Error('Este adjunto admite texto y código. PDF, imágenes y documentos Office requieren un motor de lectura adicional.');
    if(file.size>50000)throw Error(file.name+': el límite es 50 KB por archivo.');
-   const text=await file.text();if(text.includes('\\0'))throw Error('El archivo no parece contener texto.');
+   const text=await file.text();if(text.includes('\0'))throw Error('El archivo no parece contener texto.');
    attachments.push({name:file.name.slice(0,150),text});renderAttachments();
   }catch(e){$('#notice').textContent=e.message;break}
  }
