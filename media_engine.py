@@ -159,7 +159,11 @@ def update_video_progress(job):
         steps = re.findall(r'(\d+)%[^\r\n]*?(\d+)/(\d+)\s*\[', tail)
         if steps:
             percent, step, total = map(int, steps[-1])
-            job.update(progress=min(99, percent), stage=f'Video: paso {step} de {total}')
+            if total == 3:
+                job.pop('progress', None)
+                job['stage'] = f'Cargando los pesos de Wan: parte {step} de {total}'
+            else:
+                job.update(progress=min(99, percent), stage=f'Video: paso {step} de {total}')
         elif 'Creating WanModel' in tail:
             job['stage'] = 'Cargando los pesos de Wan'
         elif 'Generating video' in tail:
@@ -221,11 +225,35 @@ def configure_wan():
     SIZE_CONFIGS['640*384'] = (640, 384)
     MAX_AREA_CONFIGS['640*384'] = 640 * 384
     SUPPORTED_SIZES['ti2v-5B'] = (*SUPPORTED_SIZES['ti2v-5B'], '640*384')
-    original = model_module.WanModel.from_pretrained
     def load_model(cls, *args, **kwargs):
-        kwargs.setdefault('torch_dtype', torch.float16)
-        kwargs.setdefault('low_cpu_mem_usage', True)
-        return original(*args, **kwargs)
+        from accelerate import init_empty_weights
+        from safetensors import safe_open
+        checkpoint = Path(args[0])
+        config = cls.load_config(str(checkpoint))
+        with init_empty_weights():
+            model = cls.from_config(config)
+        files = sorted(checkpoint.glob('diffusion_pytorch_model-*.safetensors'))
+        if not files:
+            raise RuntimeError('No se encontraron las partes del checkpoint Wan')
+        # Diffusers' general loader stalls converting the mmap-backed BF16
+        # checkpoint on this image. Convert bounded tensors on GPU explicitly.
+        for index, path in enumerate(files):
+            print(f'JARVIS cargando checkpoint: parte {index+1}/{len(files)}', flush=True)
+            with safe_open(str(path), framework='pt', device='cuda:0') as source:
+                state = {}
+                keys = list(source.keys())
+                for number, key in enumerate(keys):
+                    weight = source.get_tensor(key)
+                    state[key] = weight.to(torch.float16).cpu() if weight.is_floating_point() else weight.cpu()
+                    if number % 100 == 0:
+                        print(f'JARVIS tensores: {number+1}/{len(keys)}', flush=True)
+                model.load_state_dict(state, strict=False, assign=True)
+            del state
+        if any(parameter.is_meta for parameter in model.parameters()):
+            raise RuntimeError('El checkpoint Wan no contiene todos los pesos del modelo')
+        torch.cuda.empty_cache()
+        print('JARVIS checkpoint Wan cargado en FP16.', flush=True)
+        return model
     model_module.WanModel.from_pretrained = classmethod(load_model)
     # Verify chunk boundaries and padding before loading the large checkpoints.
     q, k, v = [torch.randn(2, n, 2, 16) for n in (260, 11, 11)]
