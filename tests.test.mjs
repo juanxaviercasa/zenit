@@ -91,3 +91,10 @@ test('temporary tunnel lookup errors preserve startup and request retry',async()
  assert.equal(r.status,503);assert.equal(data.get('session').phase,'starting');
  }finally{globalThis.fetch=original}
 });
+
+test('the public start route supplies the deployed template and ignores client code',async()=>{
+ const {env}=engine();let captured;env.ENGINE={idFromName:()=>1,get:()=>({fetch:async req=>{captured=await req.json();return Response.json({phase:'starting'})}})};
+ const cookie='jarvis_session='+await issueSession(env.SESSION_SECRET);
+ const r=await worker.fetch(new Request('https://jarvis.example.com/api/start',{method:'POST',headers:{Cookie:cookie,Origin:'https://jarvis.example.com','Content-Type':'application/json'},body:JSON.stringify({runner:'untrusted-client-code'})}),env);
+ assert.equal(r.status,200);assert.ok(captured.runner.includes('registration_deadline'));assert.ok(!captured.runner.includes('untrusted-client-code'));
+});
