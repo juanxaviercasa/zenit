@@ -109,3 +109,20 @@ test('Cloudflare probes and chat use manual redirect mode and reject redirects',
  assert.equal(chat.status,502);
  }finally{globalThis.fetch=original}
 });
+
+test('audio transcription accepts bounded audio and protects the tunnel request',async()=>{
+ const {e,data}=engine();data.set('session',{runId:'run',key:'key',phase:'ready',lastSeen:Date.now(),origin:'https://a.trycloudflare.com'});
+ const original=globalThis.fetch;
+ try{
+  globalThis.fetch=async(url,options)=>{
+   assert.equal(url,'https://a.trycloudflare.com/v1/audio/transcriptions');
+   assert.equal(options.redirect,'manual');assert.equal(options.headers.Authorization,'Bearer key');
+   assert.equal(options.headers['Content-Type'],'audio/webm');assert.equal(options.body.byteLength,5);
+   return Response.json({text:'hola mundo'});
+  };
+  const ok=await e.fetch(new Request('https://jarvis.example.com/api/audio/transcriptions',{method:'POST',headers:{'Content-Type':'audio/webm'},body:new Uint8Array([1,2,3,4,5])}));
+  assert.equal(ok.status,200);assert.equal((await ok.json()).text,'hola mundo');
+  const wrong=await e.fetch(new Request('https://jarvis.example.com/api/audio/transcriptions',{method:'POST',headers:{'Content-Type':'text/plain'},body:'audio'}));
+  assert.equal(wrong.status,415);
+ }finally{globalThis.fetch=original}
+});
