@@ -34,3 +34,6 @@ await copyFile('app-menu.js','public/app-menu.js');
 
 execFileSync(process.execPath,['--check','desktop-shell.js'],{stdio:'inherit'});
 await copyFile('desktop-shell.js','public/desktop-shell.js');
+
+execFileSync(process.execPath,['--check','companion.js'],{stdio:'inherit'});
+await copyFile('companion.js','public/companion.js');
