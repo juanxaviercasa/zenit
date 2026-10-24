@@ -56,7 +56,9 @@ El nuevo script usa estos datasets ya presentes en tu cuenta:
 
 Se registra la variante GGUF más pequeña disponible de cada familia y se limita
 Ollama a un modelo y una generación simultáneos. El primer mensaje puede tardar
-en cargar los pesos. Que el servidor esté conectado no garantiza que cualquier
+en cargar los pesos. Antes de conectar el túnel se precarga el modelo de código para evitar que su carga
+inicial agote el tiempo de la primera consulta. Cambiar a otro modelo todavía puede
+requerir una carga inicial. Que el servidor esté conectado no garantiza que cualquier
 modelo quepa en memoria: los errores de carga se muestran en la interfaz.
 
 El script genera un Quick Tunnel y registra su dirección mediante un callback
@@ -126,3 +128,13 @@ y estado con servicios externos simulados. No consumen GPU.
 Código preparado para GitHub y Workers Builds. Antes de considerarlo operativo,
 hay que configurar los tres secretos, vincular el dominio y verificar una sesión
 real de Kaggle de principio a fin. Los tests simulados no reemplazan esa prueba.
+
+
+### Verificación real del 24 de octubre de 2026
+
+Se verificó acceso al dominio, encendido por botón, instalación en Kaggle,
+registro automático del túnel y una respuesta real de `qwen-coder:latest` a una
+consulta Python. El primer intento de inferencia en frío agotó la espera del
+túnel; el segundo devolvió la función correcta. Se añadió precarga del modelo
+de código al arranque para mitigar ese caso. Esta última precarga se validó
+por sintaxis; aún requiere una nueva prueba real de arranque.
