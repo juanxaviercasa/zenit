@@ -124,7 +124,7 @@ export class KaggleEngine {
     if(s&&['starting','unknown','stopping'].includes(s.phase)&&Date.now()-(s.lastPoll||0)>20000){
       const observedPhase=s.phase;s.lastPoll=Date.now();const [userName,kernelSlug]=this.env.KAGGLE_KERNEL.split('/');
       try{
-        const result=await this.kaggle('GetKernelSessionStatus',{userName,kernelSlug,...(s.version?{versionLabel:String(s.version)}:{})});
+        const result=await this.kaggle('GetKernelSessionStatus',{userName,kernelSlug,...(s.version?{versionLabel:`v${s.version}`}:{})});
         if(['ERROR','COMPLETE','CANCEL_ACKNOWLEDGED','NEW_SCRIPT'].includes(result.status)){
           s.phase=result.status==='ERROR'?'error':'off';s.message=result.status==='ERROR'?'Kaggle terminó con error. Revisa el registro del script.':'La sesión de Kaggle terminó';
         }
