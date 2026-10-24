@@ -4,6 +4,7 @@ import {equal,issueSession,validSession,tunnelOrigin,publicState} from './securi
 import {platform} from './platform.js';
 const json=(body,status=200,headers={})=>Response.json(body,{status,headers:{'Cache-Control':'no-store',...headers}});
 const rpc='https://api.kaggle.com/v1/kernels.KernelsApiService/';
+const quotaCache=new Map();
 function configured(env){return Boolean(env.ADMIN_PASSWORD?.length>=16&&env.SESSION_SECRET?.length>=32&&env.KAGGLE_API_TOKEN&&env.APP_ORIGIN&&env.KAGGLE_KERNEL)}
 export default {
   async fetch(request,env){
@@ -39,11 +40,19 @@ export default {
       if(path==='/api/login'&&request.method==='POST')return engine.fetch(request);
       if(path==='/api/logout'&&request.method==='POST')return json({ok:true},200,{'Set-Cookie':'jarvis_session=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0'});
       if(!await validSession(request.headers.get('Cookie'),env.SESSION_SECRET))return json({detail:'Inicia sesión para controlar tu IA'},401);
+      if(path==='/api/quota'&&request.method==='GET'){
+        const state=await(await engine.fetch(new Request(u.origin+'/api/status'))).json();
+        const account=state.compute?.account||env.KAGGLE_KERNEL.split('/')[0],suffix=(state.profile||'chat').toUpperCase();
+        const assigned=env['KAGGLE_KERNEL_'+suffix];const token=assigned?.split('/')[0]===account?env['KAGGLE_API_TOKEN_'+suffix]:env.KAGGLE_API_TOKEN;
+        const cached=quotaCache.get(account);if(cached&&Date.now()-cached.checkedAt<60000)return json(cached);
+        try{const response=await fetch(rpc+'GetAcceleratorQuotaStatistics',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:'{}',redirect:'manual',signal:AbortSignal.timeout(15000)});if(!response.ok)throw Error();const data=await response.json();if(!data.gpuQuota)throw Error();const result={account,checkedAt:Date.now(),gpu:data.gpuQuota,resetsAt:data.quotaRefreshTime||null};quotaCache.set(account,result);return json(result)}catch{return json({detail:'Kaggle no permitió consultar la cuota de esta cuenta mediante esta API. Consulta su panel; no se estiman horas restantes.'},503)}
+      }
       if(path==='/api/voice/ws'&&request.headers.get('Origin')!==u.origin)return json({detail:'Origen no autorizado'},403);
       if((path==='/api/tasks'||path==='/api/voice/offer')&&request.method==='POST'){
         const state=await (await engine.fetch(new Request(u.origin+'/api/status'))).json();
         const body=await request.clone().json().catch(()=>({}));const needed=path==='/api/voice/offer'?'chat':body.kind==='coding'?'coding':body.kind==='browser'?'browser':'chat';
         if(state.phase!=='ready'||state.profile!==needed)return json({detail:'Enciende el especialista '+needed+' antes de iniciar esta tarea.'},409);
+        if(path==='/api/tasks')await engine.fetch(new Request(u.origin+'/api/activity',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({leaseSeconds:960})}));
       }
       if(path==='/api/documents/extract'&&request.method==='POST')return workspace.fetch(request);
       if(/^\/api\/(workspace|projects|memory|connectors|agents|tasks|voice|semantic-memory)(\/|$)/.test(path))return workspace.fetch(request);
@@ -57,7 +66,7 @@ export default {
         return engine.fetch(new Request(request,{headers,body:JSON.stringify({runner,router,media,profile})}));
       }
       if(/^\/api\/media\/jobs(?:\/[a-f0-9]{32}(?:\/result)?)?$/.test(path))return engine.fetch(request);
-      if(['/api/status','/api/disconnect','/api/models','/api/chat/completions','/api/audio/transcriptions','/api/documents/extract'].includes(path))return engine.fetch(request);
+      if(['/api/quota','/api/activity','/api/status','/api/disconnect','/api/models','/api/chat/completions','/api/audio/transcriptions','/api/documents/extract'].includes(path))return engine.fetch(request);
       return json({detail:'Ruta desconocida'},404);
     }catch{return json({detail:'No se pudo completar la solicitud. Revisa el registro del Worker.'},500)}
   }
@@ -97,6 +106,15 @@ export class KaggleEngine {
     
       if(/^\/api\/(workspace|projects|memory|connectors|agents|tasks|voice|semantic-memory)(\/|$)/.test(path))return platform(request,this.ctx,this.env);
     if(path==='/api/documents/extract'&&method==='POST')return platform(request,this.ctx,this.env);
+    if(path==='/api/quota'&&method==='GET'){
+      const session=await this.ctx.storage.get('session'),cache=await this.ctx.storage.get('quota');
+      const account=session?.kernel?.split('/')[0]||this.env.KAGGLE_KERNEL.split('/')[0];
+      if(cache&&cache.account===account&&Date.now()-cache.checkedAt<60000)return json(cache);
+      try{const data=await this.kaggle('GetAcceleratorQuotaStatistics',{});const result={account,checkedAt:Date.now(),gpu:data.gpuQuota||null,resetsAt:data.quotaRefreshTime||null};await this.ctx.storage.put('quota',result);return json(result)}catch{return json({detail:'Kaggle no permitió consultar la cuota de esta cuenta. Consulta el panel de Kaggle.',account},503)}
+    }
+    if(path==='/api/activity'&&method==='POST'){
+      const session=await this.ctx.storage.get('session');if(session?.phase==='ready'){session.lastActivity=Date.now();const b=await request.json().catch(()=>({}));if(b.leaseSeconds)session.busyUntil=Date.now()+Math.min(960,Math.max(0,Number(b.leaseSeconds)||0))*1000;await this.ctx.storage.put('session',session)}return json({ok:true});
+    }
     if(path==='/api/status'&&method==='GET')return this.status();
     if(path==='/api/start'&&method==='POST'){
       if(this.starting)return this.starting.then(s=>json(s,202));
@@ -131,6 +149,7 @@ export class KaggleEngine {
     if(!['chat','coding','browser','research'].includes(s.profile||'chat'))return json({detail:'Cambia al perfil de conversación para usar chat o dictado.'},409);
     if(path==='/api/models'&&method==='GET')return json({data:[{id:'jarvis-auto-router'},...s.models.map(id=>({id}))]});
     if(path==='/api/chat/completions'&&method==='POST'){
+      s.lastActivity=Date.now();await this.ctx.storage.put('session',s);
       if(this.generating)return json({detail:'Hay otra respuesta en curso'},429);
       if(Number(request.headers.get('content-length')||0)>1000000)return json({detail:'Conversación demasiado grande'},413);
       const raw=await request.text();if(raw.length>1000000)return json({detail:'Conversación demasiado grande'},413);
@@ -172,7 +191,8 @@ export class KaggleEngine {
     const runId=crypto.randomUUID(),key=crypto.randomUUID()+crypto.randomUUID();
     const s={runId,key,profile,kernel,pool:poolToken?pool:null,phase:'starting',message:'Kaggle está en cola o preparando modelos. Puede tardar varios minutos.',startedAt:Date.now(),lastSeen:0,models:[]};
     await this.ctx.storage.put('session',s);
-    const config={runId,key,profile,callback:this.env.APP_ORIGIN+'/api/internal/heartbeat'};
+    s.lastActivity=Date.now();s.maxSessionSeconds=Math.min(10800,Math.max(600,Number(this.env.SESSION_TIMEOUT_SECONDS)||3600));s.idleSeconds=900;await this.ctx.storage.put('session',s);
+    const config={runId,key,profile,idleSeconds:900,maxSessionSeconds:s.maxSessionSeconds,callback:this.env.APP_ORIGIN+'/api/internal/heartbeat'};
     const encoded=btoa(JSON.stringify(config));
     const source=`import base64,json\nRUN_CONFIG=json.loads(base64.b64decode('${encoded}'))\nROUTER_SOURCE=${JSON.stringify(template.router||router)}\nMEDIA_SOURCE=${JSON.stringify(template.media||media)}\n`+(template.runner||runner);
     const [owner,slug]=kernel.split('/');
@@ -192,6 +212,8 @@ export class KaggleEngine {
     const s=await this.ctx.storage.get('session');
     if(!s||!await equal(request.headers.get('Authorization'),'Bearer '+s.key))return json({detail:'No autorizado'},401);
     const b=await request.json();if(b.runId!==s.runId)return json({detail:'Sesión obsoleta'},409);
+    if(b.busy===true)s.lastActivity=Date.now();
+    if(s.phase==='ready'&&!this.generating&&Date.now()>(s.busyUntil||0)&&b.busy!==true&&Date.now()-(s.lastActivity||Date.now())>=(s.idleSeconds||900)*1000){s.phase='stopping';s.message='Apagado solicitado tras 15 minutos sin actividad';await this.ctx.storage.put('session',s)}
     if(s.phase==='stopping'){
       if(b.phase==='off'){s.phase='off';s.message='IA apagada';delete s.origin;delete s.key;await this.ctx.storage.put('session',s)}
       return json({stop:true});
@@ -200,16 +222,17 @@ export class KaggleEngine {
     if(b.phase==='ready'){
       const origin=tunnelOrigin(b.origin);
       if(!Array.isArray(b.models)||!b.models.length||b.models.some(m=>typeof m!=='string'))return json({detail:'Faltan modelos'},400);
+      if(s.phase==='ready'&&s.origin===b.origin){s.lastSeen=Date.now();s.message='Kaggle conectado';await this.ctx.storage.put('session',s);return json({ok:true,stop:false,lastActivity:s.lastActivity,idleSeconds:s.idleSeconds||900})}
       // Verify actual reachability before advertising a ready engine.
       let health;
       try{health=await fetch(origin+'/health',{headers:{'Authorization':'Bearer '+s.key},signal:AbortSignal.timeout(8000),redirect:'manual'})}
       catch(error){return json({detail:'Fallo de conexión al túnel: '+String(error.message).replace(/https?:\/\/\S+/g,'[host]').slice(0,180)},503)}
       if(!health.ok){const text=await health.text();const code=text.match(/error code:\s*(\d+)/i)?.[1];return json({detail:'El túnel devolvió HTTP '+health.status+(code?' (Cloudflare '+code+')':'')},503)}
-      s.phase='ready';s.origin=origin;s.models=b.models;s.message='Kaggle conectado';s.lastSeen=Date.now();
+      s.lastActivity=Date.now();s.phase='ready';s.origin=origin;s.models=b.models;s.message='Kaggle conectado';s.lastSeen=Date.now();
     }else if(b.phase==='error'){s.phase='error';s.message=String(b.message||'El notebook no pudo arrancar').slice(0,300)}
     else if(b.phase==='off'){s.phase='off';s.message='La sesión terminó';delete s.origin;delete s.key}
     else{s.lastSeen=Date.now();s.message=String(b.message||s.message).slice(0,300)}
-    await this.ctx.storage.put('session',s);return json({ok:true,stop:false});
+    await this.ctx.storage.put('session',s);return json({ok:true,stop:false,lastActivity:s.lastActivity,idleSeconds:s.idleSeconds||900});
   }
   async status(){
     const s=await this.ctx.storage.get('session');
@@ -218,8 +241,8 @@ export class KaggleEngine {
       const observedPhase=s.phase;s.lastPoll=Date.now();const [userName,kernelSlug]=(s.kernel||this.env.KAGGLE_KERNEL).split('/');
       try{
         const result=await this.kaggle('GetKernelSessionStatus',{userName,kernelSlug,...(s.version?{versionLabel:`v${s.version}`}:{})});
-        if(!s.lastSeen&&result.status==='QUEUED')s.message='Kaggle puso la sesión en cola; esperando recursos de ejecución.';
-        if(!s.lastSeen&&result.status==='RUNNING')s.message='Kaggle inició el contenedor; preparando el motor y los modelos.';
+        if(s.phase!=='stopping'&&!s.lastSeen&&result.status==='QUEUED')s.message='Kaggle puso la sesión en cola; esperando recursos de ejecución.';
+        if(s.phase!=='stopping'&&!s.lastSeen&&result.status==='RUNNING')s.message='Kaggle inició el contenedor; preparando el motor y los modelos.';
         if(['ERROR','COMPLETE','CANCEL_ACKNOWLEDGED','NEW_SCRIPT'].includes(result.status)){
           s.phase=result.status==='ERROR'?'error':'off';s.message=result.status==='ERROR'?'Kaggle terminó con error. Revisa el registro del script.':'La sesión de Kaggle terminó';
         }

@@ -37,3 +37,6 @@ await copyFile('desktop-shell.js','public/desktop-shell.js');
 
 execFileSync(process.execPath,['--check','companion.js'],{stdio:'inherit'});
 await copyFile('companion.js','public/companion.js');
+
+execFileSync(process.execPath,['--check','engine-monitor.js'],{stdio:'inherit'});
+await copyFile('engine-monitor.js','public/engine-monitor.js');

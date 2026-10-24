@@ -24,5 +24,5 @@ export function tunnelOrigin(value){
   return u.origin;
 }
 export function publicState(s){
-  return {phase:s?.phase||'off',profile:s?.profile||'chat',message:s?.message||'Kaggle está apagado',startedAt:s?.startedAt||null,compute:s?.kernel?{account:s.kernel.split('/')[0],kernel:s.kernel,version:s.version||null}:null,models:s?.phase==='ready'?s.models||[]:[]};
+  return {phase:s?.phase||'off',profile:s?.profile||'chat',message:s?.message||'Kaggle está apagado',startedAt:s?.startedAt||null,activity:s?{lastActivity:s.lastActivity||s.startedAt,busyUntil:s.busyUntil||null,idleSeconds:s.idleSeconds||null,maxSessionSeconds:s.maxSessionSeconds||null,lastHeartbeat:s.lastSeen||null}:null,compute:s?.kernel?{account:s.kernel.split('/')[0],kernel:s.kernel,version:s.version||null}:null,models:s?.phase==='ready'?s.models||[]:[]};
 }

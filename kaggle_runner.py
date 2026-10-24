@@ -19,21 +19,35 @@ phase = 'starting'
 message = 'Preparando el entorno de Kaggle'
 public_url = None
 model_names = []
+last_contact = time.monotonic()
+ready_since = None
+active_until = None
 
 
 def heartbeat(current_phase=None, extra=None):
+    global last_contact, active_until
     import requests
     payload = {'runId': RUN_CONFIG['runId'], 'phase': current_phase or phase,
                'message': message, 'origin': public_url, 'models': model_names}
     if extra:
         payload.update(extra)
+    if phase == 'ready':
+        try:
+            local = requests.get('http://127.0.0.1:8000/health', headers={'Authorization': 'Bearer '+RUN_CONFIG['key']}, timeout=5).json()
+            payload['busy'] = bool(local.get('busy'))
+        except Exception:
+            payload['busy'] = True
     response = requests.post(RUN_CONFIG['callback'], json=payload,
                              headers={'Authorization': 'Bearer ' + RUN_CONFIG['key']}, timeout=20)
     if response.status_code in (401, 409):
         stop_event.set()
         return
     response.raise_for_status()
-    if response.json().get('stop'):
+    last_contact = time.monotonic()
+    result = response.json()
+    if result.get('lastActivity'):
+        active_until = time.monotonic() + max(0, (result['lastActivity']/1000 + result.get('idleSeconds',900))-time.time())
+    if result.get('stop'):
         stop_event.set()
 
 
@@ -43,7 +57,9 @@ def report_loop():
             heartbeat()
         except Exception:
             pass  # Retry temporary Worker/tunnel failures without printing any secrets.
-        stop_event.wait(20)
+        if phase == 'ready' and time.monotonic()-last_contact > 300:
+            stop_event.set()
+        stop_event.wait(30)
 
 
 def check_stop():
@@ -180,6 +196,7 @@ try:
         raise RuntimeError('Cloudflare no devolvió la dirección del túnel')
     wait_http(public_url + '/health', headers=headers)
     # Ready means installed, registered and reachable; first inference can still load weights.
+    ready_since = time.monotonic()
     phase = 'ready'
     message = 'Modelos registrados y servidor conectado'
     registration_deadline = time.monotonic() + 180
@@ -201,6 +218,8 @@ try:
         raise RuntimeError('El túnel respondió en Kaggle pero Cloudflare no pudo registrarlo a tiempo')
     print('JARVIS preparado. Vuelve a tu aplicación para conversar.', flush=True)
     while not stop_event.wait(5):
+        if time.monotonic() - ready_since > RUN_CONFIG.get('maxSessionSeconds',3600):
+            break
         if any(p.poll() is not None for p in processes):
             raise RuntimeError('Terminó uno de los servicios de la sesión')
 except InterruptedError:

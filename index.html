@@ -88,10 +88,10 @@ $('#voice').onclick=async()=>{
 document.addEventListener('visibilitychange',()=>{if(document.hidden)cancelDictation()});
 window.addEventListener('pagehide',cancelDictation);
 
-function schedulePoll(){clearTimeout(pollTimer);if(authenticated)pollTimer=setTimeout(pollStatus,5000)}
+function schedulePoll(){clearTimeout(pollTimer);if(authenticated)pollTimer=setTimeout(pollStatus,document.hidden?60000:['off','error'].includes(enginePhase)?60000:20000)}
 async function pollStatus(){
  try{
-  const s=await api('/api/status');ready=s.phase==='ready';activeProfile=s.profile||'chat';engineStartedAt=s.startedAt;enginePhase=s.phase;if(lastPhase===null&&!['off','error'].includes(s.phase))$('#mode').value=activeProfile;
+  const s=await api('/api/status');document.dispatchEvent(new CustomEvent('jarvis-engine-state',{detail:s}));ready=s.phase==='ready';activeProfile=s.profile||'chat';engineStartedAt=s.startedAt;enginePhase=s.phase;if(lastPhase===null&&!['off','error'].includes(s.phase))$('#mode').value=activeProfile;
   $('#engineMessage').textContent=(s.compute?.account&&s.phase!=='off'?'Cuenta '+s.compute.account+' · '+s.profile+' · ':'')+s.message;const computeLink=$('#computeLink');computeLink.hidden=!s.compute?.kernel||s.phase==='off';if(s.compute?.kernel)computeLink.href='https://www.kaggle.com/code/'+s.compute.kernel;
   $('#statusText').textContent=ready?'Kaggle conectado':({off:'IA apagada',starting:'Iniciando IA…',stopping:'Apagando…',error:'Requiere atención',unknown:'Arranque sin confirmar'}[s.phase]||s.phase);
   $('#dot').className=ready?'online':'';
@@ -214,4 +214,5 @@ renderHistory();render();connect();
 <script src="/app-menu.js" defer></script>
 <script src="/desktop-shell.js" defer></script>
 <script src="/companion.js" defer></script>
+<script src="/engine-monitor.js" defer></script>
 </html>

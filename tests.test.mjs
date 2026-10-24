@@ -75,7 +75,7 @@ test('tunnel callback refuses credentials, redirects, IPs and arbitrary hosts',(
 });
 test('status never leaks tunnel or session keys',()=>{
  const s=publicState({phase:'ready',key:'secret',origin:'hidden',runId:'private',models:['coder']});
- assert.deepEqual(Object.keys(s).sort(),['compute','message','models','phase','profile','startedAt']);
+ assert.deepEqual(Object.keys(s).sort(),['activity','compute','message','models','phase','profile','startedAt']);
 });
 test('front end is available while engine routes require login and same-origin writes',async()=>{
  const {env}=engine();env.ASSETS={fetch:async()=>new Response('frontend')};
@@ -188,4 +188,18 @@ test('specialists bind separate dataset groups and require complete team credent
  const {e:complete,data}=engine();complete.env.KAGGLE_API_TOKEN_CODING='team-secret';complete.env.KAGGLE_KERNEL_CODING='team-owner/private-coder';let launch;
  complete.kaggle=async(_,body)=>{launch=body;return {versionNumber:1}};
  await complete.start({profile:'coding'});assert.equal(launch.slug,'team-owner/private-coder');assert.deepEqual(launch.datasetDataSources,profiles.coding.datasets);assert.equal(data.get('session').pool,'CODING');assert.ok(!launch.text.includes('team-secret'));
+});
+
+test('idle shutdown ignores status polling, preserves busy work and waits for off acknowledgement',async()=>{
+ const {e,data}=engine();const now=Date.now();data.set('session',{runId:'idle-test',key:'idle-key',phase:'ready',profile:'chat',origin:'https://a.trycloudflare.com',lastSeen:now,startedAt:now-1000000,lastActivity:now-901000,idleSeconds:900,models:['coder']});
+ const beat=busy=>new Request('https://jarvis.example.com/api/internal/heartbeat',{method:'POST',headers:{Authorization:'Bearer idle-key','Content-Type':'application/json'},body:JSON.stringify({runId:'idle-test',phase:'ready',origin:'https://a.trycloudflare.com',models:['coder'],busy})});
+ await e.status();assert.equal(data.get('session').lastActivity,now-901000);
+ assert.equal((await(await e.heartbeat(beat(true))).json()).stop,false);assert.ok(data.get('session').lastActivity>=now);
+ const s=data.get('session');s.lastActivity=Date.now()-901000;data.set('session',s);
+ assert.equal((await(await e.heartbeat(beat(false))).json()).stop,true);assert.equal(data.get('session').phase,'stopping');
+ const request=beat(false);const off=new Request(request.url,{method:'POST',headers:request.headers,body:JSON.stringify({runId:'idle-test',phase:'off'})});await e.heartbeat(off);assert.equal(data.get('session').phase,'off');
+});
+test('quota refresh caches the result per account and never returns API credentials',async()=>{
+ const {e,data}=engine();data.set('session',{pool:null,kernel:'owner/private-engine'});let count=0;e.kaggle=async method=>{assert.equal(method,'GetAcceleratorQuotaStatistics');count++;return {gpuQuota:{timeUsed:'3600s',totalTimeAllowed:'108000s'},quotaRefreshTime:'2026-10-30T00:00:00Z'}};
+ const req=()=>new Request('https://jarvis.example.com/api/quota');const first=await(await e.fetch(req())).json();await e.fetch(req());assert.equal(count,1);assert.equal(first.account,'owner');assert.equal(first.gpu.timeUsed,'3600s');assert.ok(!JSON.stringify(first).includes('TOKEN'));
 });

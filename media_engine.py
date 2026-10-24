@@ -321,7 +321,7 @@ def health():
             requests.get(COMFY + '/system_stats', timeout=10).raise_for_status()
         except requests.RequestException:
             return JSONResponse({'detail': 'El motor de imágenes no responde'}, status_code=503)
-    return {'status': 'ok', 'models': ['flux-schnell' if PROFILE == 'image' else 'wan22-ti2v-5b']}
+    return {'status': 'ok', 'models': ['flux-schnell' if PROFILE == 'image' else 'wan22-ti2v-5b'], 'busy': any(j.get('status') in ('queued','running') for j in jobs.values())}
 
 
 @app.post('/v1/media/jobs')

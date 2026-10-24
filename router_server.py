@@ -141,7 +141,7 @@ def available_models():
 @app.get('/health')
 def health():
     try:
-        return {'status': 'ok', 'models': available_models()}
+        return {'status': 'ok', 'models': available_models(), 'busy': generation_lock.locked() or transcription_lock.locked()}
     except requests.RequestException:
         return JSONResponse({'detail': 'Ollama no está disponible'}, status_code=503)
 

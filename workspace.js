@@ -8,7 +8,7 @@
  document.body.append(dialog);
  const style=document.createElement('style');style.textContent=`#workspaceDialog{width:min(900px,95vw);max-width:900px;max-height:90dvh;overflow:auto}#workspaceDialog p{line-height:1.6;color:#b5c3bc}#workspaceDialog input,#workspaceDialog textarea{display:block;width:100%;border:1px solid #43534b;border-radius:8px;padding:12px;margin:12px 0;background:#111719;color:#fff}#workspaceDialog input[type=checkbox]{display:inline;width:auto;margin:0 8px 0 0}#workspaceDialog textarea{min-height:110px}.workspace-heading,.workspace-tabs,.workspace-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.workspace-heading{justify-content:space-between}.workspace-tabs{padding:12px 0;border-bottom:1px solid #35433a}.workspace-tabs button[aria-current=true]{background:#34483a}.workspace-card{border:1px solid #35433a;border-radius:12px;padding:16px;margin-top:14px}.workspace-card h3{margin-top:0}.workspace-card pre{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.6 system-ui}.workspace-card small{color:#a7b8ae}.workspace-card a{display:block;margin:10px 0}#workspaceNotice{color:#dfc49d!important}#workspaceButton{font-size:12px}`;document.head.append(style);
  const button=document.createElement('button');button.id='workspaceButton';button.type='button';button.textContent='Espacio de trabajo';$('.tool-row').append(button);
- let tab='projects',timer=null,workspace=null,voicePeer=null,voiceStream=null,voiceAudio=null,voiceStarting=false,voiceSocket=null,voiceContext=null,voiceNode=null,voiceSources=new Set(),voiceNext=0; 
+ let tab='projects',timer=null,workspace=null,voicePeer=null,voiceStream=null,voiceAudio=null,voiceStarting=false,voiceSocket=null,voiceContext=null,voiceNode=null,voiceSources=new Set(),voiceNext=0,voiceActivity=null; 
  async function api(path,options={}){const res=await fetch(path,{...options,headers:{'Content-Type':'application/json',...options.headers}});const data=await res.json();if(!res.ok)throw Error(data.detail||'No se pudo completar la operación');return data}
  function notice(message){$('#workspaceNotice').textContent=message}
  function node(tag,text){const el=document.createElement(tag);el.textContent=text;return el}
@@ -73,7 +73,7 @@
   section.append(action('Iniciar conversación por voz',startVoice),action('Terminar llamada',()=>{stopVoice();notice('Llamada terminada.')}));
   if(voicePeer)section.append(node('p','Hay una llamada iniciada. Puedes terminarla aquí o cerrar este panel.'));
  }
- function stopVoice(){voicePeer?.close();voicePeer=null;const socket=voiceSocket;voiceSocket=null;socket?.close();voiceNode?.disconnect();voiceNode=null;voiceStream?.getTracks().forEach(t=>t.stop());voiceStream=null;for(const source of voiceSources){try{source.stop()}catch{}}voiceSources.clear();voiceContext?.close().catch(()=>{});voiceContext=null;voiceNext=0;if(voiceAudio){voiceAudio.remove();voiceAudio=null}}
+ function stopVoice(){clearInterval(voiceActivity);voiceActivity=null;voicePeer?.close();voicePeer=null;const socket=voiceSocket;voiceSocket=null;socket?.close();voiceNode?.disconnect();voiceNode=null;voiceStream?.getTracks().forEach(t=>t.stop());voiceStream=null;for(const source of voiceSources){try{source.stop()}catch{}}voiceSources.clear();voiceContext?.close().catch(()=>{});voiceContext=null;voiceNext=0;if(voiceAudio){voiceAudio.remove();voiceAudio=null}}
  async function startVoice(){
   if(voiceSocket||voiceStarting)return;voiceStarting=true;
   try{
@@ -85,7 +85,7 @@
    let listening=false;
    socket.onmessage=e=>{
     if(socket!==voiceSocket)return;
-    if(typeof e.data==='string'){const event=JSON.parse(e.data);if(event.type==='ready'){listening=true;notice('JARVIS está escuchando. Puedes hablar.')}else if(event.type==='status')notice(event.text);else if(event.type==='interrupt'){for(const source of voiceSources){try{source.stop()}catch{}}voiceSources.clear();voiceNext=0}return}
+    if(typeof e.data==='string'){const event=JSON.parse(e.data);if(event.type==='ready'){listening=true;voiceActivity=setInterval(()=>api('/api/activity',{method:'POST',body:'{}'}).catch(()=>{}),30000);notice('JARVIS está escuchando. Puedes hablar.')}else if(event.type==='status')notice(event.text);else if(event.type==='interrupt'){for(const source of voiceSources){try{source.stop()}catch{}}voiceSources.clear();voiceNext=0}return}
     if(!voiceContext)return;const pcm=new Int16Array(e.data),buffer=voiceContext.createBuffer(1,pcm.length,24000),channel=buffer.getChannelData(0);for(let i=0;i<pcm.length;i++)channel[i]=pcm[i]/32768;
     const source=voiceContext.createBufferSource();source.buffer=buffer;source.connect(voiceContext.destination);voiceSources.add(source);source.onended=()=>voiceSources.delete(source);voiceNext=Math.max(voiceNext,voiceContext.currentTime);if(voiceNext-voiceContext.currentTime>8){source.disconnect();voiceSources.delete(source);return}source.start(voiceNext);voiceNext+=buffer.duration;
    };
