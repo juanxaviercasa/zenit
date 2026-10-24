@@ -1,0 +1,30 @@
+[Unit]
+Description=JARVIS private agent bridge
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=jarvis
+Group=jarvis
+SupplementaryGroups=docker
+WorkingDirectory=/opt/jarvis/oracle
+EnvironmentFile=/etc/jarvis/agents.env
+ExecStart=/opt/jarvis/.venv/bin/uvicorn app:app --host 127.0.0.1 --port 8788 --no-access-log
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=25
+UMask=0077
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/jarvis
+Environment=HOME=/var/lib/jarvis
+Environment=HF_HOME=/var/lib/jarvis/cache/huggingface
+Environment=XDG_CACHE_HOME=/var/lib/jarvis/cache
+Environment=MEM0_TELEMETRY=false
+Environment=ANONYMIZED_TELEMETRY=false
+Environment=DO_NOT_TRACK=1
+
+[Install]
+WantedBy=multi-user.target

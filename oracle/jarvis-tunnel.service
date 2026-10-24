@@ -1,0 +1,20 @@
+[Unit]
+Description=JARVIS Oracle tunnel registration
+After=network-online.target docker.service jarvis-agents.service
+Requires=docker.service
+
+[Service]
+User=jarvis
+Group=jarvis
+SupplementaryGroups=docker
+EnvironmentFile=/etc/jarvis/agents.env
+WorkingDirectory=/opt/jarvis/oracle
+ExecStartPre=-/usr/bin/docker rm -f jarvis-agents-tunnel
+ExecStart=/opt/jarvis/.venv/bin/python /opt/jarvis/oracle/tunnel.py
+ExecStop=-/usr/bin/docker stop jarvis-agents-tunnel
+Restart=on-failure
+RestartSec=10
+TimeoutStopSec=20
+
+[Install]
+WantedBy=multi-user.target

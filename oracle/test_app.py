@@ -1,0 +1,77 @@
+import asyncio
+import importlib.util
+import os
+from pathlib import Path
+import tempfile
+import unittest
+import zipfile
+from unittest.mock import patch
+
+import httpx
+
+
+class AgentTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.env = patch.dict(os.environ, {'AGENT_BRIDGE_TOKEN': 't'*40, 'JARVIS_DATA_DIR': self.tmp.name})
+        self.env.start()
+        spec = importlib.util.spec_from_file_location('test_agents', Path(__file__).with_name('app.py'))
+        self.module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.module)
+        self.client = httpx.AsyncClient(transport=httpx.ASGITransport(app=self.module.app), base_url='http://agents',
+                                       headers={'Authorization': 'Bearer '+'t'*40})
+
+    async def asyncTearDown(self):
+        for task in list(self.module.ACTIVE.values()):
+            task.cancel()
+        await asyncio.gather(*list(self.module.ACTIVE.values()), return_exceptions=True)
+        await self.client.aclose()
+        self.env.stop()
+        self.tmp.cleanup()
+
+    async def test_auth_and_disabled_voice(self):
+        self.assertEqual((await self.client.get('/health', headers={'Authorization': 'wrong'})).status_code, 401)
+        self.assertEqual((await self.client.get('/health')).status_code, 200)
+        self.assertEqual((await self.client.post('/v1/voice/offer', json={})).status_code, 503)
+
+    async def test_confirmation_and_no_arbitrary_shell(self):
+        self.assertEqual((await self.client.post('/v1/tasks', json={'kind': 'shell', 'prompt': 'whoami'})).status_code, 400)
+        self.assertEqual((await self.client.post('/v1/tasks', json={'kind': 'browser', 'prompt': 'Read a page'})).status_code, 400)
+        self.assertEqual((await self.client.post('/v1/tasks', json={'kind': 'coding', 'prompt': 'Fix bug', 'confirmed': True})).status_code, 503)
+
+    async def test_queue_and_cancellation_persist(self):
+        async def waiting(job):
+            try:
+                await asyncio.sleep(100)
+            except asyncio.CancelledError:
+                job.update(status='cancelled', stage='Cancelled')
+                self.module.save(job)
+        with patch.object(self.module, 'run', waiting):
+            response = await self.client.post('/v1/tasks', json={'kind': 'plan', 'prompt': 'Organizar un proyecto'})
+            self.assertEqual(response.status_code, 202)
+            job = response.json()
+            await asyncio.sleep(0)
+            self.assertEqual(len((await self.client.get('/v1/tasks')).json()['tasks']), 1)
+            result = await self.client.post('/v1/tasks/'+job['id']+'/cancel')
+            self.assertEqual(result.json()['status'], 'cancelled')
+            self.assertEqual(self.module.load(job['id'])['prompt'], 'Organizar un proyecto')
+
+    async def test_restart_marks_interrupted_tasks_without_replaying(self):
+        self.module.save({'id': 'old-job', 'status': 'running'})
+        async with self.module.lifespan(self.module.app):
+            self.assertEqual(self.module.load('old-job')['status'], 'interrupted')
+
+    async def test_source_export_excludes_symlinks_and_dependencies(self):
+        root = Path(self.tmp.name)/'workspaces'/'export-test'
+        root.mkdir(parents=True)
+        (root/'main.py').write_text('print("hello")')
+        (root/'outside').symlink_to('/etc/passwd')
+        (root/'node_modules').mkdir()
+        (root/'node_modules'/'dependency.js').write_text('not exported')
+        self.assertTrue(self.module.archive_workspace({'id': 'export-test'}))
+        with zipfile.ZipFile(Path(self.tmp.name)/'artifacts'/'export-test.zip') as archive:
+            self.assertEqual(archive.namelist(), ['main.py'])
+
+
+if __name__ == '__main__':
+    unittest.main()
