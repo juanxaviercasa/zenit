@@ -117,8 +117,8 @@ export class KaggleEngine {
       // Verify actual reachability before advertising a ready engine.
       let health;
       try{health=await fetch(origin+'/health',{headers:{'Authorization':'Bearer '+s.key},signal:AbortSignal.timeout(8000),redirect:'error'})}
-      catch{return json({detail:'El túnel está propagándose. Reintenta el registro.'},503)}
-      if(!health.ok)return json({detail:'El túnel aún no está preparado'},503);
+      catch(error){return json({detail:'Fallo de conexión al túnel: '+String(error.message).replace(/https?:\/\/\S+/g,'[host]').slice(0,180)},503)}
+      if(!health.ok){const text=await health.text();const code=text.match(/error code:\s*(\d+)/i)?.[1];return json({detail:'El túnel devolvió HTTP '+health.status+(code?' (Cloudflare '+code+')':'')},503)}
       s.phase='ready';s.origin=origin;s.models=b.models;s.message='Kaggle conectado';s.lastSeen=Date.now();
     }else if(b.phase==='error'){s.phase='error';s.message=String(b.message||'El notebook no pudo arrancar').slice(0,300)}
     else if(b.phase==='off'){s.phase='off';s.message='La sesión terminó';delete s.origin;delete s.key}
