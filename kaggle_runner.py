@@ -89,7 +89,7 @@ def wait_http(url, timeout=90, headers=None):
 def prepare_chat():
     global message, model_names
     import requests
-    command([sys.executable, '-m', 'pip', 'install', '-q', 'openai-whisper'])
+    command([sys.executable, '-m', 'pip', 'install', '-q', 'openai-whisper', 'pypdf'])
     message = 'Instalando Ollama y el conector de Cloudflare'
     if not shutil.which('ollama'):
         if not shutil.which('zstd'):
