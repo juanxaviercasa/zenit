@@ -47,7 +47,7 @@ def flux_workflow(prompt, seed, size):
         return {'class_type': kind, 'inputs': inputs}
     return {
         '1': node('UnetLoaderGGUF', unet_name='flux1-schnell-Q4_K_S.gguf'),
-        '2': node('DualCLIPLoader', clip_name1='clip_l.safetensors', clip_name2='t5xxl_fp8_e4m3fn.safetensors', type='flux', device='default'),
+        '2': node('DualCLIPLoader', clip_name1='clip_l.safetensors', clip_name2='t5xxl_fp16.safetensors', type='flux', device='default'),
         '3': node('VAELoader', vae_name='ae.safetensors'),
         '4': node('CLIPTextEncode', text=prompt, clip=['2', 0]),
         '5': node('ConditioningZeroOut', conditioning=['4', 0]),
@@ -202,6 +202,31 @@ def result(job_id: str):
                         filename='jarvis-' + job_id + ('.png' if PROFILE == 'image' else '.mp4'))
 
 
+def convert_t5():
+    """Convert one tensor at a time on GPU; keep the original dataset read-only."""
+    import torch
+    from safetensors import safe_open
+    from safetensors.torch import save_file
+    torch.set_num_threads(4)
+    cache = Path('/kaggle/temp/jarvis-flux-cache')
+    cache.mkdir(parents=True, exist_ok=True)
+    target = cache / 't5xxl_fp16.safetensors'
+    if target.is_file():
+        return
+    converted = {}
+    with safe_open(str(find_file('t5xxl_fp8_e4m3fn.safetensors')), framework='pt', device='cpu') as source:
+        keys = list(source.keys())
+        for i, key in enumerate(keys):
+            weight = source.get_tensor(key)
+            if weight.is_floating_point():
+                weight = weight.to('cuda').to(torch.float16).to('cpu')
+            converted[key] = weight.contiguous()
+            if i % 25 == 0 or i == len(keys) - 1:
+                print(f'Preparando T5: {i + 1}/{len(keys)} tensores', flush=True)
+    save_file(converted, str(target))
+    print('T5 FP16 comprobado y preparado en caché temporal.', flush=True)
+
+
 def prepare(command, processes, check_stop):
     """Called by the bootstrap; all third-party engines listen on loopback only."""
     if PROFILE == 'image':
@@ -211,10 +236,11 @@ def prepare(command, processes, check_stop):
         command(['git', 'clone', 'https://github.com/city96/ComfyUI-GGUF.git', str(comfy / 'custom_nodes/ComfyUI-GGUF')])
         command(['git', '-C', str(comfy / 'custom_nodes/ComfyUI-GGUF'), 'checkout', '6ea2651e7df66d7585f6ffee804b20e92fb38b8a'])
         command([sys.executable, '-m', 'pip', 'install', '-q', '-r', str(comfy / 'requirements.txt'), '-r', str(comfy / 'custom_nodes/ComfyUI-GGUF/requirements.txt')], timeout=900)
-        for folder, name in [('unet', 'flux1-schnell-Q4_K_S.gguf'), ('text_encoders', 'clip_l.safetensors'), ('text_encoders', 't5xxl_fp8_e4m3fn.safetensors'), ('vae', 'ae.safetensors')]:
+        command([sys.executable, '-c', "import sys; sys.path.insert(0, '/kaggle/working'); from media_engine import convert_t5; convert_t5()"], timeout=600)
+        for folder, name in [('unet', 'flux1-schnell-Q4_K_S.gguf'), ('text_encoders', 'clip_l.safetensors'), ('text_encoders', 't5xxl_fp16.safetensors'), ('vae', 'ae.safetensors')]:
             target = comfy / 'models' / folder / name
             target.parent.mkdir(parents=True, exist_ok=True)
-            target.symlink_to(find_file(name))
+            target.symlink_to(Path('/kaggle/temp/jarvis-flux-cache') / name if name == 't5xxl_fp16.safetensors' else find_file(name))
         log = open(ROOT / 'comfy.log', 'w')
         processes.append(subprocess.Popen([sys.executable, 'main.py', '--listen', '127.0.0.1', '--port', '8188', '--disable-dynamic-vram', '--disable-pinned-memory', '--fp16-text-enc', '--disable-auto-launch', '--preview-method', 'none'], cwd=comfy, stdout=log, stderr=subprocess.STDOUT, start_new_session=True))
         for _ in range(180):
