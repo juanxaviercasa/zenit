@@ -3,6 +3,7 @@ import asyncio
 import glob
 import json
 import os
+import re
 import secrets
 import subprocess
 import sys
@@ -46,7 +47,7 @@ def flux_workflow(prompt, seed, size):
         return {'class_type': kind, 'inputs': inputs}
     return {
         '1': node('UnetLoaderGGUF', unet_name='flux1-schnell-Q4_K_S.gguf'),
-        '2': node('DualCLIPLoader', clip_name1='clip_l.safetensors', clip_name2='t5xxl_fp8_e4m3fn.safetensors', type='flux', device='cpu'),
+        '2': node('DualCLIPLoader', clip_name1='clip_l.safetensors', clip_name2='t5xxl_fp8_e4m3fn.safetensors', type='flux', device='default'),
         '3': node('VAELoader', vae_name='ae.safetensors'),
         '4': node('CLIPTextEncode', text=prompt, clip=['2', 0]),
         '5': node('ConditioningZeroOut', conditioning=['4', 0]),
@@ -58,6 +59,8 @@ def flux_workflow(prompt, seed, size):
 
 
 def generate_image(job):
+    job['_logOffset'] = (ROOT / 'comfy.log').stat().st_size
+    job['stage'] = 'Cargando codificadores de texto'
     response = requests.post(COMFY + '/prompt', json={'prompt': flux_workflow(job['prompt'], job['seed'], job['size'])}, timeout=30)
     response.raise_for_status()
     result = response.json()
@@ -66,12 +69,15 @@ def generate_image(job):
     prompt_id = result['prompt_id']
     deadline = time.monotonic() + 1200
     while time.monotonic() < deadline:
+        update_flux_progress(job)
         response = requests.get(COMFY + '/history/' + prompt_id, timeout=20)
         response.raise_for_status()
         record = response.json().get(prompt_id)
         if record:
             if record.get('status', {}).get('status_str') == 'error':
-                raise RuntimeError('FLUX no pudo generar. Revisa memoria disponible y registros de Kaggle.')
+                details = record.get('status', {}).get('messages', [])
+                error_type = next((data.get('exception_type', '') for kind, data in details if kind == 'execution_error'), '')
+                raise RuntimeError('FLUX no pudo generar (' + error_type[:80] + '). Revisa memoria disponible y comfy.log.')
             images = record.get('outputs', {}).get('9', {}).get('images', [])
             if images:
                 image = images[0]
@@ -85,6 +91,25 @@ def generate_image(job):
         time.sleep(2)
     requests.post(COMFY + '/interrupt', timeout=10)
     raise RuntimeError('La imagen superó el límite de 20 minutos.')
+
+
+def update_flux_progress(job):
+    try:
+        log = ROOT / 'comfy.log'
+        with log.open('rb') as source:
+            source.seek(max(job.get('_logOffset', 0), log.stat().st_size - 16000))
+            tail = source.read(16000).decode('utf8', errors='replace')
+        # Return fixed labels, never log contents, filesystem paths or user prompts.
+        steps = re.findall(r'(\d+)%[^\r\n]*?(\d+)/(\d+)\s*\[', tail)
+        if steps:
+            percent, step, total = map(int, steps[-1])
+            job.update(progress=min(100, percent), stage=f'Generando: paso {step} de {total}')
+        elif 'Requested to load Flux' in tail or 'model_type FLUX' in tail:
+            job['stage'] = 'Cargando el modelo FLUX en GPU'
+        elif 'Requested to load' in tail:
+            job['stage'] = 'Preparando los modelos en GPU'
+    except OSError:
+        pass
 
 
 def generate_video(job):
@@ -112,14 +137,14 @@ async def run_job(job):
         job['status'] = 'running'
         try:
             path = await asyncio.to_thread(generate_image if PROFILE == 'image' else generate_video, job)
-            job.update(status='completed', path=str(path))
+            job.update(status='completed', path=str(path), progress=100, stage='Completado')
         except Exception as exc:
             job.update(status='error', error=str(exc)[:300])
         job.pop('prompt', None)
 
 
 def public_job(job):
-    return {k: v for k, v in job.items() if k not in ('path', 'prompt')}
+    return {k: v for k, v in job.items() if k not in ('path', 'prompt') and not k.startswith('_')}
 
 
 @app.get('/health')
@@ -191,7 +216,7 @@ def prepare(command, processes, check_stop):
             target.parent.mkdir(parents=True, exist_ok=True)
             target.symlink_to(find_file(name))
         log = open(ROOT / 'comfy.log', 'w')
-        processes.append(subprocess.Popen([sys.executable, 'main.py', '--listen', '127.0.0.1', '--port', '8188', '--lowvram', '--disable-auto-launch', '--preview-method', 'none'], cwd=comfy, stdout=log, stderr=subprocess.STDOUT, start_new_session=True))
+        processes.append(subprocess.Popen([sys.executable, 'main.py', '--listen', '127.0.0.1', '--port', '8188', '--disable-dynamic-vram', '--disable-pinned-memory', '--fp16-text-enc', '--disable-auto-launch', '--preview-method', 'none'], cwd=comfy, stdout=log, stderr=subprocess.STDOUT, start_new_session=True))
         for _ in range(180):
             check_stop()
             if processes[-1].poll() is not None:
