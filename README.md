@@ -73,6 +73,36 @@ detén la sesión desde Kaggle; el límite máximo de ejecución también la cie
 Si el arranque queda «sin confirmar», revisa y detén la sesión en Kaggle: no se
 reintenta automáticamente para evitar duplicar consumo de GPU.
 
+## Barra de herramientas y perfiles multimodales
+
+La barra del mensaje permite adjuntar hasta tres archivos de texto/código (50 KB
+cada uno) y transcribir archivos de audio de hasta 8 MB. El texto adjunto se envía
+como contexto de la conversación y se guarda en el historial local. PDF, Office,
+lectura de imágenes, edición y síntesis musical/voz todavía no están integrados.
+
+Elige un perfil antes de pulsar **Encender IA**. Para cambiar de motor, apaga la
+sesión actual y espera su cierre. Se monta solamente el dataset correspondiente:
+
+| Perfil | Pesos | Motor |
+|---|---|---|
+| Conversación/código y audio a texto | Hermes y Qwen Coder | Ollama; Whisper base en CPU con PyTorch |
+| Imagen | `flux1-schnell-pack` (GGUF Q4, CLIP, T5 y VAE locales) | ComfyUI + ComfyUI-GGUF, cuatro pasos, 512/768 px |
+| Video experimental | `wan22-ti2v-5b-video` (checkpoint original) | Wan2.2 nativo, 17 cuadros a 1280×704, CPU offload |
+
+Los motores multimedia usan revisiones fijas de sus repositorios. La cola de
+Kaggle conserva el trabajo si se detiene la espera o se recarga la página; el
+frontend recupera el trabajo de la misma sesión. Solo se permite una generación
+simultánea y hasta 20 resultados por sesión. Se consultan estados mediante
+peticiones cortas para evitar los límites del túnel. Las imágenes y videos se
+previsualizan y descargan mediante el proxy autenticado. Descarga los resultados
+antes de apagar: los archivos de Kaggle son temporales. El perfil de video es
+experimental: los 16 GB de una T4 pueden ser insuficientes aun con CPU offload;
+que el servidor arranque no significa que la inferencia haya sido validada.
+
+Fuentes de implementación: [API de ComfyUI](https://docs.comfy.org/development/comfyui-server/comms_routes),
+[ComfyUI-GGUF](https://github.com/city96/ComfyUI-GGUF),
+[Wan2.2](https://github.com/Wan-Video/Wan2.2).
+
 ## Desarrollo y pruebas
 
 ```bash
