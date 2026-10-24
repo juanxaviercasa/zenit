@@ -43,7 +43,7 @@ test('OAuth uses PKCE, one-use expiring state and fixed callback, and encrypts c
  assert.equal(url.searchParams.get('code_challenge_method'),'S256');assert.equal(url.searchParams.get('scope'),'read:user');
  assert.equal((await call('/api/connectors/github/callback?state=wrong&code=code')).status,400);
  const original=globalThis.fetch;let exchanges=0;
- try{globalThis.fetch=async(target,options)=>{exchanges++;assert.equal(target,'https://github.com/login/oauth/access_token');assert.ok(options.body.get('code_verifier'));return Response.json({access_token:'only-server-side'})};
+ try{globalThis.fetch=async(target,options)=>{exchanges++;assert.equal(target,'https://github.com/login/oauth/access_token');assert.equal(options.redirect,'manual');assert.ok(options.body.get('code_verifier'));return Response.json({access_token:'only-server-side'})};
   const callback='/api/connectors/github/callback?state='+url.searchParams.get('state')+'&code=code';
   assert.equal((await call(callback)).status,303);assert.equal((await call(callback)).status,400);assert.equal(exchanges,1);
   assert.ok(!JSON.stringify(data.get('connector:github')).includes('only-server-side'));
