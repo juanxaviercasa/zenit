@@ -5,6 +5,7 @@ import json
 import os
 import re
 import secrets
+import signal
 import subprocess
 import sys
 import time
@@ -68,8 +69,17 @@ def generate_image(job):
         raise RuntimeError('El motor rechazó el flujo FLUX. Revisa los registros de Kaggle.')
     prompt_id = result['prompt_id']
     deadline = time.monotonic() + 1200
+    trace_at = time.monotonic() + 90
+    traced = False
     while time.monotonic() < deadline:
         update_flux_progress(job)
+        if not traced and time.monotonic() > trace_at:
+            # The bootstrap registers this signal in ComfyUI. It records Python
+            # stack frames only, without returning logs or prompts to the client.
+            pid = os.environ.get('JARVIS_COMFY_PID')
+            if pid:
+                os.kill(int(pid), signal.SIGUSR1)
+            traced = True
         response = requests.get(COMFY + '/history/' + prompt_id, timeout=20)
         response.raise_for_status()
         record = response.json().get(prompt_id)
@@ -242,7 +252,11 @@ def prepare(command, processes, check_stop):
             target.parent.mkdir(parents=True, exist_ok=True)
             target.symlink_to(Path('/kaggle/temp/jarvis-flux-cache') / name if name == 't5xxl_fp16.safetensors' else find_file(name))
         log = open(ROOT / 'comfy.log', 'w')
-        processes.append(subprocess.Popen([sys.executable, 'main.py', '--listen', '127.0.0.1', '--port', '8188', '--disable-dynamic-vram', '--disable-pinned-memory', '--fp16-text-enc', '--disable-auto-launch', '--preview-method', 'none'], cwd=comfy, stdout=log, stderr=subprocess.STDOUT, start_new_session=True))
+        os.environ['OMP_NUM_THREADS'] = '4'
+        os.environ['MKL_NUM_THREADS'] = '4'
+        launch = "import torch,faulthandler,signal,sys,runpy; torch.set_num_threads(4); faulthandler.register(signal.SIGUSR1, file=sys.stderr, all_threads=True); print('JARVIS Comfy CPU threads:',torch.get_num_threads(),flush=True); runpy.run_path('main.py',run_name='__main__')"
+        processes.append(subprocess.Popen([sys.executable, '-c', launch, '--listen', '127.0.0.1', '--port', '8188', '--disable-dynamic-vram', '--disable-pinned-memory', '--fp16-text-enc', '--disable-auto-launch', '--preview-method', 'none'], cwd=comfy, stdout=log, stderr=subprocess.STDOUT, start_new_session=True))
+        os.environ['JARVIS_COMFY_PID'] = str(processes[-1].pid)
         for _ in range(180):
             check_stop()
             if processes[-1].poll() is not None:
