@@ -32,3 +32,17 @@ Las pruebas se autorizaron con el modo de confirmación. No se activó acceso
 completo ni se ejecutó ningún escaneo o evaluación de seguridad. Kaggle estaba
 apagado: queda pendiente la prueba integrada de generación de comandos por IA.
 La consola de Codex es independiente del panel web implementado aquí.
+
+## Refinamiento de interfaz
+
+- El botón «Permisos de Kali» abre un cuadro pequeño de aprobación, sin abrir la
+  consola. La consola se abre por separado desde su icono lateral.
+- Cabecera y cierre visibles fuera de la zona desplazable. Escape funciona
+  también si el foco está en el chat. Cerrar libera el espacio reservado y
+  devuelve el foco al acceso de consola.
+- «Actividad reciente» y cada resultado se abren bajo demanda. Las actualizaciones
+  no reconstruyen resultados idénticos ni cierran resultados abiertos.
+- Estado del motor plegado por defecto; se usa una preferencia nueva para no
+  heredar la apertura automática del diseño anterior.
+- Verificado en escritorio y viewport móvil de 390 × 844: permisos, cierre,
+  Escape y recuperación del chat. Se restauró el tamaño original del navegador.
