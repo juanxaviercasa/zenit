@@ -121,7 +121,7 @@ export class KaggleEngine {
   async status(){
     const s=await this.ctx.storage.get('session');
     if(s?.phase==='ready'&&Date.now()-s.lastSeen>120000){s.phase='error';s.message='Se perdió la conexión con la sesión de Kaggle';await this.ctx.storage.put('session',s)}
-    if(s&&['starting','unknown','stopping'].includes(s.phase)&&Date.now()-(s.lastPoll||0)>20000){
+    if(s?.version&&['starting','unknown','stopping'].includes(s.phase)&&Date.now()-(s.lastPoll||0)>20000){
       const observedPhase=s.phase;s.lastPoll=Date.now();const [userName,kernelSlug]=this.env.KAGGLE_KERNEL.split('/');
       try{
         const result=await this.kaggle('GetKernelSessionStatus',{userName,kernelSlug,...(s.version?{versionLabel:`v${s.version}`}:{})});
