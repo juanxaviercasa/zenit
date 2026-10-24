@@ -3,6 +3,7 @@ import asyncio
 import hmac
 import os
 import re
+import tempfile
 import time
 from pathlib import Path
 
@@ -17,6 +18,8 @@ OLLAMA_URL = os.environ.get('OLLAMA_URL', 'http://127.0.0.1:11434')
 HTML_PATH = Path(__file__).with_name('index.html')
 app = FastAPI(title='JARVIS Chat')
 generation_lock = asyncio.Lock()
+transcription_lock = asyncio.Lock()
+whisper_model = None
 
 
 @app.middleware('http')
@@ -143,3 +146,49 @@ async def chat(request: Request):
         return JSONResponse({'detail': 'El modelo agotó el tiempo de respuesta. Reduce la conversación o usa un modelo menor.'}, status_code=504)
     except requests.RequestException:
         return JSONResponse({'detail': 'Ollama no pudo completar la generación. Revisa el registro del notebook.'}, status_code=502)
+
+
+def transcribe_audio(path):
+    global whisper_model
+    if whisper_model is None:
+        from faster_whisper import WhisperModel
+        try:
+            whisper_model = WhisperModel('base', device='cuda', compute_type='float16')
+        except Exception:
+            whisper_model = WhisperModel('base', device='cpu', compute_type='int8')
+    segments, _ = whisper_model.transcribe(path, language='es', vad_filter=True,
+                                           beam_size=5, condition_on_previous_text=False)
+    return ' '.join(segment.text.strip() for segment in segments if segment.text.strip()).strip()
+
+
+@app.post('/v1/audio/transcriptions')
+async def audio_transcription(request: Request):
+    if transcription_lock.locked():
+        return JSONResponse({'detail': 'Ya hay una transcripción en curso.'}, status_code=429)
+    content_type = request.headers.get('content-type', '')
+    if not content_type.startswith('audio/'):
+        return JSONResponse({'detail': 'Envía una grabación de audio.'}, status_code=415)
+    raw = await request.body()
+    if not raw:
+        return JSONResponse({'detail': 'La grabación está vacía.'}, status_code=400)
+    if len(raw) > 8_000_000:
+        return JSONResponse({'detail': 'La grabación supera el límite de 8 MB.'}, status_code=413)
+    suffix = '.ogg' if 'ogg' in content_type else '.webm'
+    path = None
+    try:
+        with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as audio:
+            audio.write(raw)
+            path = audio.name
+        async with transcription_lock:
+            text = await asyncio.to_thread(transcribe_audio, path)
+        if not text:
+            return JSONResponse({'detail': 'No se detectó voz en la grabación.'}, status_code=422)
+        return {'text': text}
+    except Exception:
+        return JSONResponse({'detail': 'Whisper no pudo transcribir el audio.'}, status_code=502)
+    finally:
+        if path:
+            try:
+                os.unlink(path)
+            except OSError:
+                pass
