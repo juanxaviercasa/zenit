@@ -1,3 +1,4 @@
+import {localPlatform} from './local-platform.js';
 // Personal workspace. Called only after Worker authentication and origin checks.
 const reply=(body,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'no-store'}});
 const providers={
@@ -28,6 +29,7 @@ export async function platform(request,ctx,env){
  const u=new URL(request.url),path=u.pathname,method=request.method,store=ctx.storage;
  let operation='workspace';
  try{
+  if(path.startsWith('/api/local/'))return localPlatform(request,ctx);
   if(!env.AGENT_BRIDGE_URL){const registration=await store.get('agentBridge');if(registration&&Date.now()-registration.lastSeen<120000)env={...env,AGENT_BRIDGE_URL:registration.origin}}
   if(path==='/api/workspace'&&method==='GET'){
    const connections={};for(const [id,p]of Object.entries(providers))connections[id]={configured:Boolean(env[p.prefix+'_CLIENT_ID']&&env[p.prefix+'_CLIENT_SECRET']),connected:Boolean(await store.get('connector:'+id))};

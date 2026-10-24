@@ -40,3 +40,6 @@ await copyFile('companion.js','public/companion.js');
 
 execFileSync(process.execPath,['--check','engine-monitor.js'],{stdio:'inherit'});
 await copyFile('engine-monitor.js','public/engine-monitor.js');
+
+execFileSync(process.execPath,['--check','local-kali-ui.js'],{stdio:'inherit'});
+await copyFile('local-kali-ui.js','public/local-kali-ui.js');

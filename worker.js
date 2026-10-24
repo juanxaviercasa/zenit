@@ -14,6 +14,7 @@ export default {
       // The previous controller was shut down before activating this profile-aware instance.
       const engine=env.ENGINE.get(env.ENGINE.idFromName('personal-v5-multimodal'));
       const workspace=env.ENGINE.get(env.ENGINE.idFromName('personal-workspace-v1'));
+      if(path.startsWith('/api/local/agent/'))return workspace.fetch(request);
       if(path==='/api/internal/heartbeat')return engine.fetch(request);
       if(path==='/api/internal/agents/heartbeat'){
         if(request.method!=='POST'||!env.AGENT_BRIDGE_TOKEN||!await equal(request.headers.get('Authorization'),'Bearer '+env.AGENT_BRIDGE_TOKEN))return json({detail:'No autorizado'},401);
@@ -55,7 +56,7 @@ export default {
         if(path==='/api/tasks')await engine.fetch(new Request(u.origin+'/api/activity',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({leaseSeconds:960})}));
       }
       if(path==='/api/documents/extract'&&request.method==='POST')return workspace.fetch(request);
-      if(/^\/api\/(workspace|projects|memory|connectors|agents|tasks|voice|semantic-memory)(\/|$)/.test(path))return workspace.fetch(request);
+      if(/^\/api\/(local|workspace|projects|memory|connectors|agents|tasks|voice|semantic-memory)(\/|$)/.test(path))return workspace.fetch(request);
       if(path==='/api/catalog'&&request.method==='GET')return json({profiles:publicCatalog().map(p=>({...p,account:(env['KAGGLE_KERNEL_'+p.id.toUpperCase()]||env.KAGGLE_KERNEL).split('/')[0]}))});
       if(path==='/api/start'&&request.method==='POST'){
         // The current Worker supplies the template; clients cannot override executable code.
@@ -104,7 +105,7 @@ export class KaggleEngine {
       await this.ctx.storage.put('agentBridge',{origin,lastSeen:Date.now()});return json({ok:true});
     }
     
-      if(/^\/api\/(workspace|projects|memory|connectors|agents|tasks|voice|semantic-memory)(\/|$)/.test(path))return platform(request,this.ctx,this.env);
+      if(/^\/api\/(local|workspace|projects|memory|connectors|agents|tasks|voice|semantic-memory)(\/|$)/.test(path))return platform(request,this.ctx,this.env);
     if(path==='/api/documents/extract'&&method==='POST')return platform(request,this.ctx,this.env);
     if(path==='/api/quota'&&method==='GET'){
       const session=await this.ctx.storage.get('session'),cache=await this.ctx.storage.get('quota');
