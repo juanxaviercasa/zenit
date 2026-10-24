@@ -209,7 +209,7 @@ def project_paths(root):
     if not root.is_dir():
         return files
     for folder, dirs, names in os.walk(root, followlinks=False):
-        dirs[:] = [d for d in dirs if d not in ('.git', 'node_modules', '.venv', '__pycache__') and not (Path(folder)/d).is_symlink()]
+        dirs[:] = [d for d in dirs if d not in ('.git', 'node_modules', '.venv', '__pycache__', 'conversations') and not (Path(folder)/d).is_symlink()]
         for name in sorted(names):
             file = Path(folder)/name
             if file.is_symlink() or not file.is_file():
@@ -225,7 +225,7 @@ def project_paths(root):
 def safe_project_file(job_id, name):
     root = ROOT/'workspaces'/job_id
     part = Path(name)
-    if not name or part.is_absolute() or any(p in ('.', '..', '.git', 'node_modules', '.venv') for p in part.parts) or len(name) > 250:
+    if not name or part.is_absolute() or any(p in ('.', '..', '.git', 'node_modules', '.venv', 'conversations') for p in part.parts) or len(name) > 250:
         raise ValueError('Ruta no permitida')
     path = root/part
     current = root
@@ -354,7 +354,7 @@ def archive_workspace(job):
         return False
     files, total = [], 0
     for folder, dirs, names in os.walk(source, followlinks=False):
-        dirs[:] = [d for d in dirs if d not in ('.git', 'node_modules', '.venv', '__pycache__') and not (Path(folder)/d).is_symlink()]
+        dirs[:] = [d for d in dirs if d not in ('.git', 'node_modules', '.venv', '__pycache__', 'conversations') and not (Path(folder)/d).is_symlink()]
         for name in names:
             file = Path(folder)/name
             if file.is_symlink() or not file.is_file():

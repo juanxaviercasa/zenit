@@ -113,6 +113,8 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
         (root/'outside').symlink_to('/etc/passwd')
         (root/'node_modules').mkdir()
         (root/'node_modules'/'dependency.js').write_text('not exported')
+        (root/'conversations').mkdir()
+        (root/'conversations'/'runtime.json').write_text('runtime state, not source')
         self.assertTrue(self.module.archive_workspace({'id': 'export-test'}))
         with zipfile.ZipFile(Path(self.tmp.name)/'artifacts'/'export-test.zip') as archive:
             self.assertEqual(archive.namelist(), ['main.py'])
