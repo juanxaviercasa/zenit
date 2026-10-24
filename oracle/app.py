@@ -125,6 +125,10 @@ async def create(request: Request):
     try:
         b = await body(request)
         kind, prompt = b.get('kind'), b.get('prompt')
+        model = b.get('model', 'auto')
+        if model not in ('auto', 'hermes-agent:latest', 'qwen-coder:latest'):
+            raise ValueError('Modelo no permitido')
+        selected_model = ('qwen-coder:latest' if kind == 'coding' else 'hermes-agent:latest') if model == 'auto' else model
         if kind not in ('plan', 'browser', 'coding') or not isinstance(prompt, str) or not 1 <= len(prompt.strip()) <= 10000:
             raise ValueError('Tipo o descripción de tarea inválido')
         if kind in ('browser', 'coding') and b.get('confirmed') is not True:
@@ -134,6 +138,7 @@ async def create(request: Request):
         if len(ACTIVE) >= 4:
             return JSONResponse({'detail': 'Hay cuatro tareas en cola; espera o cancela una'}, status_code=429)
         job = {'id': str(uuid.uuid4()), 'kind': kind, 'prompt': prompt.strip(), 'status': 'queued',
+               'model': selected_model, 'routingReason': 'Modelo según tipo de tarea' if model == 'auto' else 'Elegido por el usuario',
                'stage': 'En cola', 'createdAt': int(time.time()*1000), 'events': [], 'result': None}
         save(job)
         task = asyncio.create_task(run(job))
@@ -201,7 +206,7 @@ async def run(job):
     log = None
     try:
         async with LIMIT:
-            job.update(status='running', stage='Preparando ' + job['kind'])
+            job.update(status='running', stage='Preparando ' + job['kind'], startedAt=int(time.time()*1000))
             save(job)
             interpreter = {'browser': os.environ.get('JARVIS_BROWSER_PYTHON'),
                            'coding': os.environ.get('JARVIS_CODING_PYTHON')}.get(job['kind']) or sys.executable
@@ -249,6 +254,10 @@ async def run(job):
                 with contextlib.suppress(ProcessLookupError):
                     os.killpg(process.pid, signal.SIGKILL)
                 await process.wait()
+        job['finishedAt'] = int(time.time()*1000)
+        job['metrics'] = {'queueMs': max(0, job.get('startedAt', job['finishedAt'])-job['createdAt']),
+                          'durationMs': max(0, job['finishedAt']-job.get('startedAt', job['finishedAt'])),
+                          'reportedSteps': len(job.get('events', []))}
         save(job)
         if log:
             log.close()

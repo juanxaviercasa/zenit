@@ -24,7 +24,7 @@ signal.signal(signal.SIGTERM, stop)
 
 
 async def execute(job):
-    model = os.environ.get('JARVIS_MODEL', 'jarvis-auto-router')
+    model = job.get('model') or os.environ.get('JARVIS_MODEL', 'jarvis-auto-router')
     base = os.environ['JARVIS_LLM_BASE_URL']
     key = os.environ['JARVIS_LLM_TOKEN']
     if job['kind'] == 'browser':

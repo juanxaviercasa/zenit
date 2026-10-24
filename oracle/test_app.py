@@ -56,6 +56,19 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(result.json()['status'], 'cancelled')
             self.assertEqual(self.module.load(job['id'])['prompt'], 'Organizar un proyecto')
 
+    async def test_model_routing_and_reject_unknown_model(self):
+        async def waiting(job):
+            await asyncio.sleep(100)
+        with patch.object(self.module, 'run', waiting):
+            for kind, expected in [('plan', 'hermes-agent:latest'), ('browser', 'hermes-agent:latest')]:
+                response = await self.client.post('/v1/tasks', json={'kind': kind, 'prompt': 'Test', 'confirmed': True})
+                self.assertEqual(response.status_code, 202)
+                self.assertEqual(response.json()['model'], expected)
+            response = await self.client.post('/v1/tasks', json={'kind': 'plan', 'prompt': 'Test', 'model': 'qwen-coder:latest'})
+            self.assertEqual(response.json()['model'], 'qwen-coder:latest')
+            response = await self.client.post('/v1/tasks', json={'kind': 'plan', 'prompt': 'Test', 'model': 'unknown-paid-api'})
+            self.assertEqual(response.status_code, 400)
+
     async def test_restart_marks_interrupted_tasks_without_replaying(self):
         self.module.save({'id': 'old-job', 'status': 'running'})
         async with self.module.lifespan(self.module.app):
