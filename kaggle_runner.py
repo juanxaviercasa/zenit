@@ -91,6 +91,9 @@ try:
     import requests
     message = 'Instalando Ollama y el conector de Cloudflare'
     if not shutil.which('ollama'):
+        if not shutil.which('zstd'):
+            command(['apt-get', 'update', '-qq'])
+            command(['apt-get', 'install', '-y', '-qq', 'zstd'])
         command(['curl', '-fsSL', 'https://ollama.com/install.sh', '-o', '/kaggle/working/install-ollama.sh'])
         command(['sh', '/kaggle/working/install-ollama.sh'])
     cloudflared = Path('/kaggle/working/cloudflared')
