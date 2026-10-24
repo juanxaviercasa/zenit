@@ -136,13 +136,17 @@ y estado con servicios externos simulados. No consumen GPU.
 - `security.js`: sesiones firmadas y validación del destino del túnel.
 - `kaggle_runner.py`: preparación de modelos y conexión de la sesión.
 - `router_server.py`: adaptador de texto/código a Ollama.
+- `media_engine.py`: flujos fijos de FLUX/Wan y trabajos multimedia asíncronos.
+- `catalog.js`: perfiles permitidos y sus datasets verificados.
 - `build.mjs`: empaqueta las plantillas y copia la interfaz a `public/`.
 - `wrangler.jsonc`: configuración de Workers, assets y Durable Object.
 
 ## Límites actuales
 
-- Texto y código. Audio, generación de imágenes, edición de archivos y terminal
-  requieren adaptadores adicionales; no se anuncian como disponibles.
+- Chat, código, dictado y archivos de texto; motores FLUX y Wan por perfil.
+  Video en T4 está marcado como experimental hasta validar una generación real.
+  Lectura de PDF/Office, análisis de imágenes, síntesis de voz/música, edición de
+  archivos y terminal interactivo todavía requieren adaptadores adicionales.
 - Historial local al navegador; el Worker no almacena tus conversaciones.
 - Respuestas completas, sin SSE: Quick Tunnels no admite SSE.
 - La cuota y disponibilidad de Kaggle condicionan el arranque. La web permanece
@@ -155,9 +159,10 @@ y estado con servicios externos simulados. No consumen GPU.
 
 ## Estado de entrega
 
-Código preparado para GitHub y Workers Builds. Antes de considerarlo operativo,
-hay que configurar los tres secretos, vincular el dominio y verificar una sesión
-real de Kaggle de principio a fin. Los tests simulados no reemplazan esa prueba.
+Aplicación desplegada mediante GitHub y Workers Builds con dominio y secretos
+configurados. Conversación y dictado fueron verificados en sesiones reales de
+Kaggle. La disponibilidad de otros motores se valida por separado; las pruebas
+simuladas no reemplazan una generación con GPU.
 
 
 ### Verificación real del 24 de octubre de 2026
@@ -177,11 +182,12 @@ El botón **Dictar** graba hasta que el usuario pulsa **Terminar**. La grabació
 se envía autenticada al túnel privado y Whisper `base`, ejecutado dentro de la
 sesión de Kaggle, la convierte a texto. El texto queda en el editor para
 revisarlo antes de pulsar **Enviar**. Cambiar de conversación u ocultar la
-pestaña detiene el micrófono. La primera transcripción de cada sesión puede
-tardar mientras se descarga y carga Whisper. El audio se limita a 8 MB y el
+pestaña detiene el micrófono. Whisper base sobre PyTorch se descarga y comprueba
+durante el arranque; la primera transcripción aún puede tardar al cargarlo en el
+proceso servidor. El audio se limita a 8 MB y el
 archivo temporal se elimina después de transcribirlo.
 
-Validación local: pruebas del controlador, proxy de audio y cuatro pruebas del
-dictado con grabador simulado (grabación persistente hasta **Terminar**, permiso
-rechazado, cancelación y navegador incompatible). Falta una prueba final con voz
-real, que requiere hablar físicamente por el micrófono.
+Validación: pruebas del controlador, proxy de audio, grabación persistente hasta
+**Terminar**, permiso rechazado, cancelación y navegador incompatible. Se verificó
+también una grabación real: la respuesta de Whisper llegó al editor del dominio
+y la GPU se apagó al finalizar.
