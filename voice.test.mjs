@@ -27,11 +27,13 @@ function setup({supported=true,permission=true,transcript='hola mundo'}={}){
 }
 
 test('recording stays active until Terminar and appends the Whisper transcript',async()=>{
- const {$,instances,tracks}=setup();
+ const {$,instances,tracks,context}=setup();
  await $('#voice').onclick();
  assert.equal(instances[0].state,'recording');
  assert.equal($('#voice').attrs['aria-pressed'],'true');
  assert.match($('#voiceStatus').textContent,/Grabando/);
+ vm.runInContext('syncVoiceAvailability()',context);
+ assert.equal($('#voice').disabled,false);
  await $('#voice').onclick();await new Promise(resolve=>setTimeout(resolve,0));
  assert.equal($('#prompt').value,'Borrador hola mundo');
  assert.equal(tracks[0].stopped,true);
