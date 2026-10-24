@@ -98,3 +98,14 @@ test('the public start route supplies the deployed template and ignores client c
  const r=await worker.fetch(new Request('https://jarvis.example.com/api/start',{method:'POST',headers:{Cookie:cookie,Origin:'https://jarvis.example.com','Content-Type':'application/json'},body:JSON.stringify({runner:'untrusted-client-code'})}),env);
  assert.equal(r.status,200);assert.ok(captured.runner.includes('registration_deadline'));assert.ok(!captured.runner.includes('untrusted-client-code'));
 });
+
+test('Cloudflare probes and chat use manual redirect mode and reject redirects',async()=>{
+ const {e,data}=engine();data.set('session',{runId:'run',key:'key',phase:'starting'});
+ const original=globalThis.fetch;try{globalThis.fetch=async(url,options)=>{assert.equal(options.redirect,'manual');return new Response('',{status:302,headers:{Location:'https://example.com'}})};
+ const r=await e.fetch(new Request('https://jarvis.example.com/api/internal/heartbeat',{method:'POST',headers:{Authorization:'Bearer key'},body:JSON.stringify({runId:'run',phase:'ready',origin:'https://a.trycloudflare.com',models:['coder']})}));
+ assert.equal(r.status,503);assert.equal(data.get('session').phase,'starting');
+ data.set('session',{runId:'run',key:'key',phase:'ready',lastSeen:Date.now(),origin:'https://a.trycloudflare.com'});
+ const chat=await e.fetch(new Request('https://jarvis.example.com/api/chat/completions',{method:'POST',body:JSON.stringify({messages:[{role:'user',content:'Hola'}]})}));
+ assert.equal(chat.status,502);
+ }finally{globalThis.fetch=original}
+});
