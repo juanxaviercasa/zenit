@@ -275,7 +275,7 @@ async def semantic_memory(request: Request):
             raise ValueError()
         async with MEMORY_LOCK:
             if request.url.path.endswith('/search'):
-                return await asyncio.to_thread(lambda: memory().search(text, user_id='personal', limit=5))
+                return await asyncio.to_thread(lambda: memory().search(text, filters={'user_id': 'personal'}, limit=5))
             # Explicit memories only; no automatic extraction of conversation secrets.
             return await asyncio.to_thread(lambda: memory().add(text, user_id='personal', infer=False))
     except (ValueError, TypeError):

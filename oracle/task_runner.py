@@ -26,7 +26,7 @@ async def execute(job):
     key = os.environ['JARVIS_LLM_TOKEN']
     if job['kind'] == 'browser':
         from browser_use import Agent, Browser, ChatOpenAI
-        browser = Browser(headless=True)
+        browser = Browser(headless=True, enable_default_extensions=False)
         agent = Agent(task=job['prompt'], llm=ChatOpenAI(model=model, base_url=base, api_key=key),
                       browser=browser, use_vision=False, max_actions_per_step=3)
         try:

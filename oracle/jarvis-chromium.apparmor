@@ -1,0 +1,8 @@
+# Ubuntu 24.04 restricts unprivileged namespaces. Grant Chromium's namespace
+# sandbox only to this executable path; do not disable Chrome's sandbox or
+# the host-wide AppArmor restrictions.
+abi <abi/4.0>,
+include <tunables/global>
+profile jarvis-chromium /var/lib/jarvis/.cache/ms-playwright/chromium-*/chrome-linux-arm64/chrome flags=(unconfined) {
+  userns,
+}
