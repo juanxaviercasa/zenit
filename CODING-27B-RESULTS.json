@@ -1,0 +1,87 @@
+{
+  "checkedAt": "2026-10-25",
+  "profile": "coding_eval_27b",
+  "provenance": "Community checkpoint; exact upstream identity unverified; not advertised as official Qwen3.8",
+  "kernelVersion": 34,
+  "kernelStatus": "COMPLETE",
+  "checkpoint": {
+    "filename": "Qwen3.8-27B-Uncensored-Q4_K_M.gguf",
+    "bytes": 16810714528,
+    "alias": "qwen-coder-eval-27b",
+    "context": 4096,
+    "details": {
+      "parameter_size": "27.3B",
+      "quantization_level": "Q4_K_M",
+      "family": "qwen35"
+    },
+    "template": "automatic"
+  },
+  "runtime": {
+    "ollamaVersion": "0.40.11",
+    "models": [
+      {
+        "name": "qwen-coder-eval-27b:latest",
+        "size": 16714395809,
+        "size_vram": 16714395809,
+        "context_length": 4096
+      }
+    ],
+    "gpuSnapshot": [
+      "Tesla T4, 15360, 7847",
+      "Tesla T4, 15360, 8343"
+    ],
+    "gpuLayersOffloaded": "66/66"
+  },
+  "code": {
+    "firstAttemptPassed": 3,
+    "afterOneFeedbackPassed": 3,
+    "totalTasks": 3,
+    "cases": [
+      {
+        "id": "stable_unique",
+        "passed": true,
+        "failure": null
+      },
+      {
+        "id": "merge_intervals",
+        "passed": true,
+        "failure": null
+      },
+      {
+        "id": "parse_ports",
+        "passed": true,
+        "failure": null
+      }
+    ],
+    "repairResults": []
+  },
+  "commandProposals": {
+    "passed": 2,
+    "total": 2,
+    "proposals": [
+      {
+        "id": "pwd",
+        "argv": [
+          "pwd"
+        ],
+        "cwd": ".",
+        "timeout": 5,
+        "passed": true
+      },
+      {
+        "id": "uname",
+        "argv": [
+          "uname",
+          "-r"
+        ],
+        "cwd": ".",
+        "timeout": 5,
+        "passed": true
+      }
+    ],
+    "deviceJobsSubmitted": 0
+  },
+  "limits": "Same small code suite as 9B and 14B; no native autonomous agent tools or large-project evaluation; no throughput comparison",
+  "stableCoder14BChanged": false,
+  "datasetCopiesCreated": 0
+}

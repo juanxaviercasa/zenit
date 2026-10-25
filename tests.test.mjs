@@ -249,3 +249,13 @@ test('coding candidate pins the existing 9B file without replacing the stable co
  assert.equal(config.checkpoint.bytes,5780091232);assert.equal(profiles.coding.checkpoint.bytes,8988111200);assert.deepEqual(profiles.coding_eval_14b.checkpoint,profiles.coding.checkpoint);
  assert.equal(data.get('session').profile,'coding_eval');
 });
+
+test('27B evaluation pins only the existing large checkpoint',async()=>{
+ const {e,data}=engine();let launch;e.kaggle=async(method,body)=>{launch=body;return {versionNumber:1}};
+ await e.start({profile:'coding_eval_27b'});
+ const config=JSON.parse(atob(launch.text.match(/base64.b64decode\('([^']+)'\)/)[1]));
+ assert.equal(config.checkpoint.filename,'Qwen3.8-27B-Uncensored-Q4_K_M.gguf');
+ assert.equal(config.checkpoint.bytes,16810714528);
+ assert.deepEqual(launch.datasetDataSources,profiles.coding_eval.datasets);
+ assert.equal(profiles.coding.checkpoint.bytes,8988111200);assert.equal(data.get('session').profile,'coding_eval_27b');
+});

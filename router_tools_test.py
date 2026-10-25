@@ -49,7 +49,7 @@ class CandidateProfileTest(unittest.TestCase):
         self.assertIn('No inventes rutas',sent[0]['content'])
 
     def test_candidate_uses_chat_thinking_switch_without_affecting_reference(self):
-        for name,thinking in [('qwen-coder-eval:latest',False),('qwen-coder-reference:latest',None)]:
+        for name,thinking in [('qwen-coder-eval:latest',False),('qwen-coder-eval-27b:latest',False),('qwen-coder-reference:latest',None)]:
             response=Mock();response.json.return_value={'message':{'content':'def answer(): return 42'}}
             with patch.object(router,'available_models',return_value=[name]),patch.object(router.requests,'post',return_value=response) as post:
                 router.generate({'messages':[{'role':'user','content':'Escribe una función'}]})

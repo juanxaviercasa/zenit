@@ -263,7 +263,7 @@ def generate(body):
         'model': model, 'messages': messages, 'stream': False, 'keep_alive': '5m',
         'options': {'temperature': 0.1 if 'cyber' in model else 0.2 if 'coder' in model else 0.7},
     }
-    if model.split(':')[0] == 'qwen-coder-eval':
+    if model.split(':')[0] in ('qwen-coder-eval','qwen-coder-eval-27b'):
         payload['think'] = False
     limit = body.get('max_completion_tokens', body.get('max_tokens', 1024))
     if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 4096:
