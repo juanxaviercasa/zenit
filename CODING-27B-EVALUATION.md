@@ -23,3 +23,5 @@ El 27B resolvió stable_unique, merge_intervals y parse_ports sin modificar las 
 Se conserva Coder 14B como estable. El 27B queda como candidato experimental: esta pequeña prueba muestra viabilidad en dos T4 y mejor corrección inicial en estas tres tareas, pero no acredita superioridad general, velocidad comparable ni herramientas de agente autónomo. Falta evaluar un proyecto con varios archivos y sus pruebas. No se duplicaron datasets ni pesos. La sesión ajena de la cuenta no se modificó.
 
 Resultados estructurados: CODING-27B-RESULTS.json. Código del evaluador: coding_evaluation.py; consignas: coding-evaluation-cases.json.
+
+El resultado anterior corresponde a v34 y contexto 4096. La integración posterior con OpenHands amplía el perfil 27B a 8192: el preset produjo una solicitud de 4373 tokens, superior al contexto inicial. Véase CODING-MODEL-INTEGRATION.md para la validación del agente y sus límites.

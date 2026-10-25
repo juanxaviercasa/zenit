@@ -156,7 +156,7 @@ def prepare_chat():
             chosen = min(candidates, key=os.path.getsize)
         print('Checkpoint seleccionado:', Path(chosen).name, os.path.getsize(chosen), 'bytes', flush=True)
         modelfile = Path('/kaggle/working/Modelfile-' + alias)
-        context = 8192 if alias == 'qwen-coder' else 4096
+        context = 8192 if alias in ('qwen-coder','qwen-coder-eval-27b') else 4096
         modelfile.write_text('FROM "' + chosen + '"\nPARAMETER num_ctx ' + str(context) + '\nPARAMETER temperature 0.2\n')
         if alias == 'whiterabbit-cyber':
             # Canonical Ollama ChatML, matching upstream DeepHat message delimiters.
