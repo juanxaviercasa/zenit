@@ -148,7 +148,7 @@ def update_flux_progress(job):
             percent, step, total = map(int, steps[-1])
             job.update(progress=min(100, percent), stage=f'Generando: paso {step} de {total}')
         elif 'Requested to load Flux' in tail or 'model_type FLUX' in tail:
-            job['stage'] = 'Cargando el modelo FLUX en GPU'
+            job['stage'] = 'Cargando el modelo '+('LTX-2.5' if PROFILE == 'video_ltx' else 'Wan' if PROFILE == 'video' else 'FLUX')+' en GPU'
         elif 'Requested to load' in tail:
             job['stage'] = 'Preparando los modelos en GPU'
     except OSError:

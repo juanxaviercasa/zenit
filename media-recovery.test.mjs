@@ -1,5 +1,5 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';
-import {readMediaState,waitMediaRetry,videoResultSummary} from './media-recovery.js';
+import {readMediaState,waitMediaRetry,videoResultSummary,mediaProgressLabel} from './media-recovery.js';
 test('temporary status failures retry the same read without creating another job',async()=>{
  let reads=0;const waits=[],stages=[];const job={id:'same',status:'running'};
  const result=await readMediaState(async()=>{reads++;if(reads<3)throw Object.assign(new Error('gateway'),{status:502});return job;},{wait:async n=>waits.push(n),onRetry:x=>stages.push(x.attempt)});
@@ -17,3 +17,5 @@ test('video details distinguish audio and unknown legacy metadata',()=>{
  assert.match(videoResultSummary({width:640,height:384,frames:97,fps:24,audio:true}),/640 × 384.*4,04 s.*24 fps.*Con audio/);
  assert.match(videoResultSummary({audio:false}),/Sin audio/);assert.doesNotMatch(videoResultSummary({}),/Sin audio|Con audio/);
 });
+
+test('video progress never labels the LTX flow model as FLUX',()=>{assert.equal(mediaProgressLabel({kind:'video',audio:true,stage:'Cargando el modelo FLUX en GPU'}),'Cargando el modelo LTX-2.5 en GPU');});

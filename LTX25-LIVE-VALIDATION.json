@@ -1,0 +1,45 @@
+{
+  "file": "jarvis-ltx25-desde-jarvis.mp4",
+  "bytes": 436915,
+  "sha256": "02fca00b53c3a3813b0a4c1f7d570ce2b2582403e2aea947058b96ff36c6ccad",
+  "width": 640,
+  "height": 384,
+  "fps": 24.0,
+  "declaredFrames": 97,
+  "sampleRate": 48000,
+  "channels": 2,
+  "durationSeconds": 4.041667,
+  "decodedFrames": 97,
+  "meanAdjacentFrameDifference": 4.045950373896846,
+  "audioRms": 0.04212087765336037,
+  "audioPeak": 0.34214580059051514,
+  "decodedAudioSeconds": 4.01,
+  "perceivedQualityAndSynchronization": "Requires human listening and visual review; metrics alone do not establish semantic synchronization.",
+  "kaggleAccount": "juanxaviercasa",
+  "notebook": "jarvis-ltx25-audio-video",
+  "notebookVersion": 5,
+  "ownedDatasets": [
+    "juanxaviercasa/ltx25-video-audio-core",
+    "juanxaviercasa/ltx25-gemma4-int8"
+  ],
+  "bootstrapReadySeconds": 587.9,
+  "inferenceSeconds": 255.93,
+  "seed": 1185396891,
+  "liveChecks": {
+    "startedFromJarvisButton": true,
+    "restoredAfterPageReloadDuringGeneration": true,
+    "browserPlaybackReachedEnd": true,
+    "browserPlaybackError": null,
+    "downloadedFromJarvis": true,
+    "savedToDrive": true,
+    "driveLinkSurvivedReloadAndKaggleShutdown": true,
+    "driveDownloadSha256MatchesOriginal": true,
+    "shutdownFromJarvisButton": true,
+    "finalKaggleStatus": "COMPLETE"
+  },
+  "localTests": {
+    "node": 68,
+    "python": 9
+  },
+  "transientNetworkRetryTests": "Simulated failures; live reload recovery separately verified."
+}

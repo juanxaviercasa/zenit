@@ -22,6 +22,10 @@ export async function readMediaState(fetchState,{signal,onRetry=()=>{},wait=wait
   }
  }
 }
+export function mediaProgressLabel(media){
+ const stage=media.stage||'Generando… Puedes dejar esta conversación abierta.';
+ return media.kind==='video'?stage.replace(/\bFLUX\b/g,media.audio===true?'LTX-2.5':'Video'):stage;
+}
 export function videoResultSummary(media){
  if(media.preset==='draft')return 'Clip de diagnóstico: 0,375 s a 320 × 192. No representa calidad final.';
  const parts=[];
@@ -32,6 +36,6 @@ export function videoResultSummary(media){
  return parts.length?parts.join(' · '):'Video generado: revisa la calidad antes de utilizarlo.';
 }
 if(typeof document!=='undefined'){
- globalThis.JarvisMediaRecovery={readMediaState,videoResultSummary};
+ globalThis.JarvisMediaRecovery={readMediaState,videoResultSummary,mediaProgressLabel};
  document.dispatchEvent(new CustomEvent('jarvis-media-recovery-ready'));
 }
