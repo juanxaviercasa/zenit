@@ -1,0 +1,58 @@
+{
+  "date": "2026-10-25",
+  "model": "qwen-coder-eval-27b:latest",
+  "kernelVersion": 39,
+  "kernelStatus": "COMPLETE",
+  "context": 16384,
+  "gpuLayers": "66/66",
+  "runtime": {
+    "ollamaVersion": "0.40.11",
+    "models": [
+      {
+        "name": "qwen-coder-eval-27b:latest",
+        "size": 18188850951,
+        "size_vram": 18188850951,
+        "context_length": 16384
+      }
+    ],
+    "gpuSnapshot": [
+      "Tesla T4, 15360, 8597",
+      "Tesla T4, 15360, 9003"
+    ]
+  },
+  "taskId": "6a428e50-774b-40f0-b9bc-753eddb02b75",
+  "initialStatus": "cancelled",
+  "initialIndependentGroupsPassed": 16,
+  "initialIndependentGroupsTotal": 17,
+  "initialIssue": "Valid decimal amount 001.05 was rejected. Long run also encountered HTTP 502 and was cancelled preserving six repaired modules.",
+  "feedbackTaskId": "93caa773-1017-463c-a885-c72e18100fa7",
+  "feedbackStatus": "review",
+  "feedbackMetrics": {
+    "queueMs": 14,
+    "durationMs": 194578,
+    "reportedSteps": 47
+  },
+  "agentTests": 17,
+  "agentPassed": 17,
+  "independentGroups": 17,
+  "independentPassed": 17,
+  "acceptanceUnchanged": true,
+  "persistedAfterShutdown": true,
+  "filesSha256": {
+    "cli.py": "cc7cb58aa0142aff19f91ce2bab8edc37417e9e4fe31071d16f6d6314cac4eff",
+    "test_regression.py": "e7926f9b720451a7de58913273224e2871eac750839d9b160f087c502dd490c9",
+    "report.py": "cac3e065da0480602cbaa9373062146246069efced3fc086d54dd2af756a2a4b",
+    "csvio.py": "f69966c901f69ad1fd6ab41e810472da514a5c45e0ad57e839437379a2bf8e3c",
+    "test_acceptance.py": "32588c2306843aeed0874d088e1ee37206958af65b9c9e6d833583e93f371fe3",
+    "stock.py": "f9e430fc22c582c581b77ca6b3f7f4627b82038d2a5938d69d5f0074288cf7bb",
+    "money.py": "38ec85acb77c48b3c3ee4ec471d2bd52fb71c92a9880bdeb5a930fe8b9cfbc9a",
+    "orders.py": "a9d161755bf23b55caa2598d6786c0fade229871edc0f50da0efbd1f37cddf3f",
+    "README.md": "8b1f6934bd07f8b82ceedfcf8bd9aa57d078feaa24f7fa139d96554d711c07ac"
+  },
+  "limitations": [
+    "One explicit test feedback was required.",
+    "Long synchronous tunnel responses encountered HTTP 502; broad autonomous tasks remain experimental.",
+    "Small synthetic project; no general quality guarantee.",
+    "Continuation used sudo inside the isolated container for workspace file permissions. No host privileges or Kali device jobs were granted."
+  ]
+}

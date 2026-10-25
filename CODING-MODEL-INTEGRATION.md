@@ -31,3 +31,15 @@ El resultado valida este proyecto pequeño con 27B, no cualquier proyecto ni el 
 La ejecución v38 usa contexto real 16384 para el derivado 9B. /api/ps confirmó 5887271895 bytes de modelo, todos en VRAM, con una instantánea de 5743 MiB usados en una T4 y 0 en la otra. Los perfiles 9B y 27B pasan a 16384, sin ALLOW_SHORT_CONTEXT_WINDOWS. Las solicitudes transitorias se reintentan hasta tres veces, esperando entre 10 y 30 segundos.
 
 La tarea 7b983a96-aaf9-4b21-8280-f235f05c4bdd terminó en review en 141 segundos: tres archivos y cinco pruebas ejecutadas por el agente. Los archivos exportados pasaron además cuatro pruebas independientes. El primer intento había fallado con HTTP 429 por otra respuesta en curso; el resultado corresponde al reintento completo. Kaggle confirmó COMPLETE para v38. Esto valida ese proyecto pequeño; no acredita precisión general.
+
+## Prueba de reparación 27B con contexto 16384
+
+La ejecución v39 cargó 66/66 capas en GPU. /api/ps informó contexto 16384 y 18188850951 bytes en VRAM; la instantánea de calentamiento fue 8597 y 9003 MiB usados en las dos T4. Kaggle confirmó COMPLETE al finalizar.
+
+El proyecto de prueba tiene seis módulos con errores, README y siete pruebas de aceptación. El agente reparó los seis módulos sin cambiar test_acceptance.py. La verificación independiente pasó 16 de 17 grupos; falló la aceptación de ceros iniciales en money.to_cents. El intento largo sufrió HTTP 502 del túnel y fue cancelado conservando los archivos. No se considera éxito al primer intento.
+
+Una continuación con un feedback explícito corrigió money.py y añadió diez regresiones. Terminó en review en 194,6 segundos: 17 pruebas del proyecto aprobadas y 17 grupos independientes aprobados, incluidos 100 casos deterministas de redondeo. Se verificaron los hashes de los archivos persistidos después de apagar Kaggle y el hash original de test_acceptance.py. La continuación necesitó sudo dentro del contenedor aislado para leer/escribir la copia del proyecto; no obtuvo acceso al host ni al dispositivo Kali.
+
+Los cortes en respuestas largas siguen siendo un límite de la ruta síncrona a través del túnel. Los reintentos no sustituyen una cola de inferencia asíncrona. Por eso se conserva la advertencia experimental para tareas autónomas amplias; el selector permite usar directamente los modelos y Automático recomienda según el objetivo, sin garantizar que toda tarea termine.
+
+Resultados: CODING-27B-PROJECT-RESULTS.json. Fixture reproducible: coding-heavy-fixture.json. Verificación independiente: python coding-heavy-contract-test.py RUTA_DEL_PROYECTO. La primera tarea y la continuación constan por separado en el resultado estructurado.
