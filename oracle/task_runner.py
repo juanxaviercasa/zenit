@@ -82,7 +82,9 @@ async def execute(job):
         from openhands.sdk import LLM, Conversation
         from openhands.tools.preset.default import get_default_agent
         from openhands.workspace import DockerWorkspace
-        llm = LLM(usage_id='jarvis', model='openai/'+model, base_url=base, api_key=SecretStr(key))
+        llm = LLM(usage_id='jarvis', model='openai/'+model, base_url=base, api_key=SecretStr(key),
+                  max_output_tokens=1024, timeout=120, retry_max_wait=10, retry_min_wait=2,
+                  caching_prompt=False)
         image = os.environ.get('OPENHANDS_IMAGE', 'ghcr.io/openhands/agent-server:1.58.1-python')
         emit('step', 'Creando un contenedor independiente para esta tarea')
         project = Path(os.environ['JARVIS_DATA_DIR'])/'workspaces'/job['id']
