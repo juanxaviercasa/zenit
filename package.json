@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "wrangler dev",
     "build": "node build.mjs",
-    "test": "node --test tests.test.mjs voice.test.mjs platform.test.mjs local-platform.test.mjs",
+    "test": "node --test tests.test.mjs voice.test.mjs platform.test.mjs local-platform.test.mjs creative-direction.test.mjs",
     "deploy": "npm run build && wrangler deploy"
   },
   "devDependencies": {

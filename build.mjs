@@ -43,3 +43,6 @@ await copyFile('engine-monitor.js','public/engine-monitor.js');
 
 execFileSync(process.execPath,['--check','local-kali-ui.js'],{stdio:'inherit'});
 await copyFile('local-kali-ui.js','public/local-kali-ui.js');
+
+execFileSync(process.execPath,['--check','creative-direction.js'],{stdio:'inherit'});
+await copyFile('creative-direction.js','public/creative-direction.js');
