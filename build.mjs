@@ -49,3 +49,5 @@ await copyFile('creative-direction.js','public/creative-direction.js');
 
 execFileSync(process.execPath,['--check','composer-draft.js'],{stdio:'inherit'});
 await copyFile('composer-draft.js','public/composer-draft.js');
+
+await copyFile('media-recovery.js','public/media-recovery.js');

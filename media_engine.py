@@ -209,7 +209,7 @@ async def create_job(request: Request):
     if PROFILE == 'video_ltx':
         job.update(preset=preset,width=640,height=384,frames=97,steps=11,fps=24,audio=True,model='ltx-2.5-distilled-q4-audio-video')
     if PROFILE == 'video':
-        job.update(preset=preset, **VIDEO_PRESETS[preset])
+        job.update(preset=preset,fps=24,audio=False, **VIDEO_PRESETS[preset])
     jobs[job['id']] = job
     task = asyncio.create_task(run_job(job))
     tasks.add(task)
