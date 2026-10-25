@@ -28,8 +28,9 @@ export default {
         let body;try{body=JSON.parse(raw)}catch{return json({detail:'JSON inválido'},400)}
         const response=await engine.fetch(new Request(u.origin+'/api/chat/completions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...body,stream:false})}));
         if(!response.ok)return response;
-        const result=normalizeAgentTools(await response.json(),body.tools),message=result.choices[0].message;
+        const result=normalizeAgentTools(await response.json(),body.tools);
         if(!body.stream)return json(result);
+        const message=result.choices[0].message;
         if(message.tool_calls)message.tool_calls=message.tool_calls.map((call,index)=>({...call,index}));
         const chunk={id:result.id,object:'chat.completion.chunk',created:result.created,model:result.model,choices:[{index:0,delta:message,finish_reason:null}]};
         const end={...chunk,choices:[{index:0,delta:{},finish_reason:result.choices[0].finish_reason}]};
