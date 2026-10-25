@@ -3,7 +3,7 @@ const {describe,attach}=require('./connection-ui.js');
 test('connection state distinguishes sign-in from engine availability',()=>{
  assert.equal(describe({authenticated:false}).login,true);
  assert.match(describe({authenticated:true,phase:'ready',profile:'image'}).text,/multimedia/);
- assert.match(describe({authenticated:true,phase:'ready',profile:'coding'}).text,/IA conectada/);
+ for(const profile of ['coding','coding_eval','coding_eval_27b'])assert.match(describe({authenticated:true,phase:'ready',profile}).text,/IA conectada/);
  assert.match(describe({authenticated:true,phase:'off'}).text,/Sesión iniciada/);
 });
 test('focus checks are bounded and explicit refresh can detect completed login',async()=>{

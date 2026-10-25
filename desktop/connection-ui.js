@@ -1,7 +1,7 @@
 (function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.JarvisConnectionUI=api;})(typeof globalThis==='object'?globalThis:this,function(){
  function describe(status){
   if(!status?.authenticated)return {login:true,text:'Desktop utiliza su propia sesión. Pulsa Iniciar sesión para entrar con tu clave habitual.'};
-  if(status.phase==='ready'&&['chat','coding','research','browser'].includes(status.profile))return {login:false,text:'IA conectada · especialista '+status.profile+'. Los archivos se envían solo cuando autorizas el contexto.'};
+  if(status.phase==='ready'&&['chat','coding','coding_eval','coding_eval_14b','coding_eval_27b','research','browser'].includes(status.profile))return {login:false,text:'IA conectada · especialista '+status.profile+'. Los archivos se envían solo cuando autorizas el contexto.'};
   if(status.phase==='ready')return {login:false,text:'Sesión iniciada · el motor multimedia está activo. Para programar, apágalo y enciende un especialista de texto desde JARVIS web.'};
   return {login:false,text:'Sesión iniciada · motor '+(status.phase||'sin estado')+'. Enciende un especialista de texto desde JARVIS web.'};
  }
