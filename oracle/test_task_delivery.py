@@ -18,4 +18,15 @@ class DeliveryTest(unittest.TestCase):
         self.assertIn("os.walk('/workspace',followlinks=False)",args[7])
         self.assertFalse(run.call_args.kwargs.get('shell',False))
         self.assertEqual(args[-2:],[str(task_runner.os.getuid()),str(task_runner.os.getgid())])
+
+class ReportTest(unittest.TestCase):
+    def test_report_uses_finish_and_real_command_without_sdk_configuration(self):
+        events=[{'kind':'ActionEvent'}, {'kind':'ConversationStateUpdateEvent','value':{'api_key':'must-not-appear'}},
+          {'kind':'ObservationEvent','observation':{'kind':'TerminalObservation','command':'python -m unittest','exit_code':0}},
+          {'kind':'ObservationEvent','observation':{'kind':'FinishObservation','content':[{'type':'text','text':'Prueba completada'}]}}]
+        result=task_runner.coding_result(events)
+        self.assertIn('Prueba completada',result)
+        self.assertIn('python -m unittest → salida 0',result)
+        self.assertNotIn('must-not-appear',result)
+
 if __name__=='__main__':unittest.main()

@@ -18,6 +18,33 @@ def emit(kind, text):
     print(json.dumps({'type': kind, 'text': str(text)}), flush=True)
 
 
+def coding_result(events):
+    messages, finished, commands, actions = [], [], [], 0
+    for event in events:
+        data = event.model_dump(mode='json') if hasattr(event, 'model_dump') else event
+        if data.get('kind') == 'ActionEvent':
+            actions += 1
+        observation = data.get('observation', {})
+        if data.get('kind') == 'ObservationEvent' and observation.get('kind') == 'TerminalObservation':
+            commands.append(str(observation.get('command', ''))[:300] +
+                            ' → salida ' + str(observation.get('exit_code', '?')))
+        if data.get('kind') == 'MessageEvent' and data.get('source') == 'agent':
+            content = data.get('llm_message', {}).get('content', [])
+            target = messages
+        elif observation.get('kind') == 'FinishObservation':
+            content = observation.get('content', [])
+            target = finished
+        else:
+            continue
+        text = content if isinstance(content, str) else '\n'.join(
+            part.get('text', '') for part in content if isinstance(part, dict))
+        if text.strip():
+            target.append(text)
+    summary = (finished or messages or ['Sin resumen final; revisa el registro y los archivos.'])[-1]
+    return ('Acciones registradas: ' + str(actions) + '\n\n' + summary +
+            ('\n\nComandos registrados:\n' + '\n'.join(commands[-10:]) if commands else ''))[:60000]
+
+
 def collect_workspace_ownership(workspace):
     """Return this task's mounted files to the bridge UID before teardown."""
     container = getattr(workspace, '_container_id', None)
@@ -138,20 +165,7 @@ async def execute(job):
                 conversation.run()
             finally:
                 collect_workspace_ownership(workspace)
-            messages = []
-            actions = 0
-            for event in conversation.state.events:
-                data = event.model_dump(mode='json')
-                if data.get('kind') == 'ActionEvent':
-                    actions += 1
-                if data.get('kind') == 'MessageEvent' and data.get('source') == 'agent':
-                    content = data.get('llm_message', {}).get('content', [])
-                    text = content if isinstance(content, str) else '\n'.join(
-                        part.get('text', '') for part in content if isinstance(part, dict))
-                    if text.strip():
-                        messages.append(text)
-            emit('result', ('Acciones registradas: ' + str(actions) + '\n\n' +
-                            (messages[-1] if messages else 'Sin resumen final; revisa el registro y los archivos.'))[:60000])
+            emit('result', coding_result(conversation.state.events))
     else:
         from openai import AsyncOpenAI
         client = AsyncOpenAI(api_key=key, base_url=base, timeout=120)
