@@ -239,3 +239,13 @@ test('cybersecurity mounts the existing 7B dataset and pins the exact checkpoint
  assert.equal(config.checkpoint.filename,'WhiteRabbitNeo_WhiteRabbitNeo-V3-7B-Q4_K_M.gguf');assert.equal(config.checkpoint.bytes,4683074752);
  assert.equal(profiles.coding.checkpoint.bytes,8988111200);assert.equal(data.get('session').profile,'cyber');
 });
+
+test('coding candidate pins the existing 9B file without replacing the stable coder',async()=>{
+ const {e,data}=engine();let launch;e.kaggle=async(method,body)=>{launch=body;return {versionNumber:1}};
+ await e.start({profile:'coding_eval'});
+ assert.deepEqual(launch.datasetDataSources,['juanxaviercasa/qwen3-8-uncensored-pentesting-gguf']);
+ const config=JSON.parse(atob(launch.text.match(/base64.b64decode\('([^']+)'\)/)[1]));
+ assert.equal(config.checkpoint.filename,'Qwen3.8-9B-Distill-uncensored-heretic.Q4_K_M.gguf');
+ assert.equal(config.checkpoint.bytes,5780091232);assert.equal(profiles.coding.checkpoint.bytes,8988111200);assert.deepEqual(profiles.coding_eval_14b.checkpoint,profiles.coding.checkpoint);
+ assert.equal(data.get('session').profile,'coding_eval');
+});

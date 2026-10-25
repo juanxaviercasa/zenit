@@ -145,7 +145,7 @@ def prepare_chat():
     wait_http('http://127.0.0.1:11434/api/tags')
     message = 'Registrando el especialista seleccionado'
     files = glob.glob('/kaggle/input/**/*.gguf', recursive=True)
-    specialist = {'coding': ('qwen-coder', 'coder'), 'browser': ('hermes-agent', 'hermes'), 'chat': ('qwen-chat', 'qwen'), 'research': ('qwen-research', 'qwen'), 'cyber': ('whiterabbit-cyber', 'whiterabbit')}[RUN_CONFIG.get('profile', 'chat')]
+    specialist = {'coding': ('qwen-coder', 'coder'), 'coding_eval': ('qwen-coder-eval', 'qwen'), 'coding_eval_14b': ('qwen-coder-reference', 'coder'), 'browser': ('hermes-agent', 'hermes'), 'chat': ('qwen-chat', 'qwen'), 'research': ('qwen-research', 'qwen'), 'cyber': ('whiterabbit-cyber', 'whiterabbit')}[RUN_CONFIG.get('profile', 'chat')]
     for alias, pattern in [specialist]:
         if RUN_CONFIG.get('checkpoint'):
             chosen = select_gguf_checkpoint(files, RUN_CONFIG['checkpoint'])
@@ -177,12 +177,20 @@ def prepare_chat():
         raise RuntimeError('No se encontraron modelos GGUF compatibles en los datasets vinculados')
     message = 'Cargando el especialista en GPU para la primera consulta'
     preferred = next((name for name in model_names if name.split(':')[0] == 'qwen-coder'), model_names[0])
-    warmed = requests.post('http://127.0.0.1:11434/api/generate', json={
-        'model': preferred, 'prompt': 'Responde únicamente: listo.', 'stream': False, 'keep_alive': '15m', 'options': {'num_predict': 8, 'temperature': 0}
-    }, timeout=(10, 300))
+    evaluation = RUN_CONFIG.get('profile') in ('coding_eval', 'coding_eval_14b')
+    warm_body = {'model':preferred,'stream':False,'keep_alive':'15m','options':{'num_predict':32 if evaluation else 8,'temperature':0}}
+    if evaluation:
+        warm_body.update({'messages':[{'role':'user','content':'Responde únicamente: listo.'}]})
+        if RUN_CONFIG.get('profile') == 'coding_eval':
+            warm_body['think'] = False
+    else:
+        warm_body['prompt'] = 'Responde únicamente: listo.'
+    warmed = requests.post('http://127.0.0.1:11434/api/' + ('chat' if evaluation else 'generate'), json=warm_body, timeout=(10,300))
     warmed.raise_for_status()
-    if warmed.json().get('error') or not str(warmed.json().get('response', '')).strip():
-        raise RuntimeError('El modelo no pudo cargarse en memoria')
+    warm_data = warmed.json()
+    warm_content = warm_data.get('message',{}).get('content','') if evaluation else warm_data.get('response','')
+    if warm_data.get('error') or not str(warm_content).strip():
+        raise RuntimeError('El modelo no pudo cargarse en memoria o completar la inferencia de calentamiento')
     check_stop()
 
     # Download and validate the speech model before exposing the tunnel. Loading
@@ -209,7 +217,7 @@ try:
     cloudflared = Path('/kaggle/working/cloudflared')
     command(['curl', '-fLsS', 'https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64', '-o', str(cloudflared)])
     cloudflared.chmod(0o700)
-    if profile in ('chat', 'coding', 'browser', 'research', 'cyber'):
+    if profile in ('chat', 'coding', 'coding_eval', 'coding_eval_14b', 'browser', 'research', 'cyber'):
         server = prepare_chat()
     else:
         message = 'Preparando FLUX para imágenes' if profile == 'image' else ('Preparando LTX-2.5 con audio' if profile == 'video_ltx' else 'Preparando Wan para video')

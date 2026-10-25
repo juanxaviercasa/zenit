@@ -167,7 +167,7 @@ export class KaggleEngine {
         try{return json(await upstream.json(),upstream.status)}catch{return json({detail:'El motor multimedia no devolvió una respuesta válida'},502)}
       }catch{return json({detail:'No se pudo contactar con el motor multimedia'},504)}
     }
-    if(!['chat','coding','browser','research','cyber'].includes(s.profile||'chat'))return json({detail:'Cambia al perfil de conversación para usar chat o dictado.'},409);
+    if(!['chat','coding','coding_eval','coding_eval_14b','browser','research','cyber'].includes(s.profile||'chat'))return json({detail:'Cambia al perfil de conversación para usar chat o dictado.'},409);
     if(path==='/api/models'&&method==='GET')return json({data:[{id:'jarvis-auto-router'},...s.models.map(id=>({id}))]});
     if(path==='/api/chat/completions'&&method==='POST'){
       s.lastActivity=Date.now();await this.ctx.storage.put('session',s);

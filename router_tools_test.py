@@ -33,4 +33,28 @@ class CyberProfileTest(unittest.TestCase):
                 router.generate({'messages':[{'role':'user','content':'Revisa'}],'tools':TOOLS})
             post.assert_not_called()
 
+class CandidateProfileTest(unittest.TestCase):
+    def test_multiple_system_messages_become_one_initial_message(self):
+        original=[{'role':'system','content':'Primera'},{'role':'user','content':'Objetivo'},{'role':'developer','content':'Segunda'}]
+        result=router.normalize_system_messages(original)
+        self.assertEqual(result,[{'role':'system','content':'Primera\n\nSegunda'},{'role':'user','content':'Objetivo'}])
+        self.assertEqual(original[2]['role'],'developer')
+    def test_local_command_contract_merges_injected_and_client_system_roles(self):
+        response=Mock();response.json.return_value={'message':{'content':'{"argv":["pwd"],"cwd":".","timeout":30}'}}
+        with patch.object(router,'available_models',return_value=['qwen-coder-eval:latest']),patch.object(router.requests,'post',return_value=response) as post:
+            router.generate({'jarvis_task':'local_command','messages':[{'role':'system','content':'Reglas del conector'},{'role':'user','content':'Consulta el directorio actual'}]})
+        sent=post.call_args.kwargs['json']['messages']
+        self.assertEqual([m['role'] for m in sent],['system','user'])
+        self.assertIn('Reglas del conector',sent[0]['content'])
+        self.assertIn('No inventes rutas',sent[0]['content'])
+
+    def test_candidate_uses_chat_thinking_switch_without_affecting_reference(self):
+        for name,thinking in [('qwen-coder-eval:latest',False),('qwen-coder-reference:latest',None)]:
+            response=Mock();response.json.return_value={'message':{'content':'def answer(): return 42'}}
+            with patch.object(router,'available_models',return_value=[name]),patch.object(router.requests,'post',return_value=response) as post:
+                router.generate({'messages':[{'role':'user','content':'Escribe una función'}]})
+            payload=post.call_args.kwargs['json']
+            self.assertEqual(payload.get('think'),thinking)
+            self.assertEqual(payload['options']['temperature'],0.2)
+
 if __name__=='__main__':unittest.main()

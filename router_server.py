@@ -235,6 +235,13 @@ def validate_command_proposal(content, goal):
     return value
 
 
+def normalize_system_messages(messages):
+    """Imported Qwen templates require one system message at the beginning."""
+    system = [m['content'] for m in messages if m['role'] in ('system','developer')]
+    rest = [dict(m) for m in messages if m['role'] not in ('system','developer')]
+    return ([{'role':'system','content':'\n\n'.join(system)}] if system else []) + rest
+
+
 def generate(body):
     names = available_models()
     if not names:
@@ -251,10 +258,13 @@ def generate(body):
         if body.get('tools'):
             raise ValueError('La propuesta local no acepta herramientas')
         messages = [{'role':'system','content':'Prepara una sola propuesta de comando para el laboratorio local. No ejecutas nada. Devuelve solo JSON: argv (lista de ejecutable y argumentos), cwd (siempre .) y timeout (entero entre 1 y 30). No inventes rutas. Si falta alcance, responde solo con question. Sin shell ni sudo.'}, *messages]
+    messages = normalize_system_messages(messages)
     payload = {
         'model': model, 'messages': messages, 'stream': False, 'keep_alive': '5m',
         'options': {'temperature': 0.1 if 'cyber' in model else 0.2 if 'coder' in model else 0.7},
     }
+    if model.split(':')[0] == 'qwen-coder-eval':
+        payload['think'] = False
     limit = body.get('max_completion_tokens', body.get('max_tokens', 1024))
     if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 4096:
         raise ValueError('El límite de salida debe estar entre 1 y 4096 tokens')
