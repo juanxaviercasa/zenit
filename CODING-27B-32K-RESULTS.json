@@ -1,0 +1,92 @@
+{
+  "kernelVersion": 41,
+  "kernelStatus": "COMPLETE",
+  "contextProbe": {
+    "httpStatus": 200,
+    "durationSeconds": 59.96,
+    "promptTokens": 20070,
+    "retainedMarker": true,
+    "above16K": true
+  },
+  "runtime": {
+    "ollamaVersion": "0.40.11",
+    "models": [
+      {
+        "name": "qwen-coder-eval-27b:latest",
+        "size": 18828325025,
+        "size_vram": 18828325025,
+        "context_length": 32768
+      }
+    ],
+    "gpuSnapshot": [
+      "Tesla T4, 15360, 8857",
+      "Tesla T4, 15360, 9353"
+    ]
+  },
+  "frontend": {
+    "taskId": "0fe8b83c-1418-49b2-99ce-bc39d524cd17",
+    "status": "review",
+    "durationMs": 332804,
+    "model": "qwen-coder-eval-27b:latest",
+    "context": 32768,
+    "contractGroupsPassed": 13,
+    "contractGroupsTotal": 13,
+    "agentTestsPassed": 12,
+    "independentPropertyCases": 900,
+    "acceptanceUnchanged": true,
+    "browserChecks": [
+      "selected high priority persisted",
+      "completed checkbox persisted after reload",
+      "open filter hides completed row",
+      "literal HTML title rendered as text",
+      "delete removes selected row"
+    ],
+    "limitations": [
+      "Directed repair with explicit fault feedback; not an initial autonomous build",
+      "Finite functional tests do not establish general reliability or absence of other defects"
+    ]
+  },
+  "heavy": {
+    "taskId": "4a72bbf9-08c9-4edf-a56d-8754463e1d2e",
+    "durationMs": 693395,
+    "modules": 6,
+    "agentTestsPassed": 30,
+    "externalGroupsPassed": 17,
+    "externalRandomRoundingCases": 100,
+    "acceptanceUnchanged": true
+  },
+  "verificationCycle": {
+    "taskId": "d7166546-4d00-43f0-a916-c6fa4ccf5abf",
+    "status": "review",
+    "durationMs": 133145,
+    "stages": [
+      "Comprobaciones del proyecto: fallidas",
+      "Comprobaciones tras corrección: aprobadas"
+    ],
+    "finalVerification": {
+      "passed": true,
+      "checks": [
+        {
+          "argv": [
+            "python",
+            "-m",
+            "unittest",
+            "-v"
+          ],
+          "exitCode": 0,
+          "seconds": 0.32,
+          "output": "test_add (test_acceptance.Acceptance.test_add) ... ok\n\n----------------------------------------------------------------------\nRan 1 test in 0.001s\n\nOK\n",
+          "truncated": false
+        }
+      ]
+    },
+    "protectedAcceptanceSha256": "2333f5b486bb0f60ff43326c0c647fa07d1474c744fac75971461e975fe7ebc8"
+  },
+  "limitations": [
+    "Weights were not retrained or edited; exact community checkpoint provenance remains unverified.",
+    "Frontend task used explicit diagnostic feedback; this is not a first-attempt autonomous build.",
+    "Finite project checks do not establish universal reliability or superiority to other models.",
+    "External automatic project checks require a pre-existing JARVIS_CHECKS.json plan."
+  ],
+  "projectsPersistedAfterShutdown": true
+}

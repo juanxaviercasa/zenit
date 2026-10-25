@@ -1,6 +1,6 @@
 # Modelos seleccionables en programación y Kali
 
-Programación permite seleccionar Coder 14B (estable), derivado 9B o comunitario 27B (experimentales). El selector determina qué perfil arranca y qué alias recibe Oracle. Automático recomienda 9B para consultas pequeñas, 14B para desarrollo habitual y 27B para objetivos amplios o entre módulos, mediante reglas locales visibles. La selección se resuelve antes de arrancar; no cambia durante una tarea. El Worker rechaza una tarea si el perfil encendido no coincide con el modelo elegido; no cambia a otra familia silenciosamente. Una sola sesión/modelo activo; apaga y espera el cierre para cambiar.
+Programación permite seleccionar Coder 14B (estable), derivado 9B (experimental) o comunitario 27B (avanzado, validación funcional en proyectos). El selector determina qué perfil arranca y qué alias recibe Oracle. Automático recomienda 9B para consultas pequeñas, 14B para desarrollo habitual y 27B para objetivos amplios o entre módulos, mediante reglas locales visibles. La selección se resuelve antes de arrancar; no cambia durante una tarea. El Worker rechaza una tarea si el perfil encendido no coincide con el modelo elegido; no cambia a otra familia silenciosamente. Una sola sesión/modelo activo; apaga y espera el cierre para cambiar.
 
 Kali utiliza el modelo de texto encendido en JARVIS. No requiere copiar pesos al PC ni cambiar el conector. Cada instrucción genera una propuesta y mantiene el modo de aprobación vigente. La conexión del dispositivo debe estar activa para ejecutar. No hay un bucle autónomo de auditoría. El soporte de propuestas no demuestra precisión para todas las herramientas de pentesting.
 
@@ -43,3 +43,8 @@ Una continuación con un feedback explícito corrigió money.py y añadió diez 
 Los cortes en respuestas largas siguen siendo un límite de la ruta síncrona a través del túnel. Los reintentos no sustituyen una cola de inferencia asíncrona. Por eso se conserva la advertencia experimental para tareas autónomas amplias; el selector permite usar directamente los modelos y Automático recomienda según el objetivo, sin garantizar que toda tarea termine.
 
 Resultados: CODING-27B-PROJECT-RESULTS.json. Fixture reproducible: coding-heavy-fixture.json. Verificación independiente: python coding-heavy-contract-test.py RUTA_DEL_PROYECTO. La primera tarea y la continuación constan por separado en el resultado estructurado.
+
+
+## Configuración 27B con 32K
+
+La ejecución v41 aprobó una prueba de retención de 20.070 tokens, una reparación dirigida de dashboard (13 grupos externos, 900 casos adicionales y prueba de interfaz) y una reparación de seis módulos (30 pruebas propias y 17 grupos externos, incluidos 100 casos de redondeo). Un caso controlado verificó además el ciclo automático de fallo, diagnóstico, corrección y nueva comprobación de Oracle. Kaggle confirmó COMPLETE; 66/66 capas estuvieron en GPU con contexto 32768. Los pesos no se entrenaron ni modificaron. Se cambia la etiqueta visible del 27B a «avanzado» por estos resultados funcionales, no a una garantía general de estabilidad. El identificador coding_eval_27b se conserva para compatibilidad de sesiones y conversaciones. Evidencia: CODING-27B-32K-RESULTS.json.

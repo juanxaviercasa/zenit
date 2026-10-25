@@ -8,7 +8,7 @@ El Worker consulta con espera adaptativa de 2 a 15 segundos, hasta ocho minutos 
 
 El adaptador conserva finish_reason=length cuando Ollama recorta la salida y no convierte ese texto en herramientas ejecutables. También transmite los contadores de tokens que realmente informa Ollama, cuando están disponibles.
 
-El 27B pasa a una configuración de 32768 tokens de contexto, salida máxima 4096 y condensación a 20000. Esta configuración sigue en validación de GPU y proyecto; no se retira la etiqueta experimental solo por configurarla. El 9B mantiene 16384 y Coder 14B, 8192. La cabecera del GGUF 27B declara contexto nativo 262144, pero no acredita la procedencia exacta de sus pesos.
+El 27B pasa a una configuración de 32768 tokens de contexto, salida máxima 4096 y condensación a 20000. La retención de contexto fue comprobada con 20.070 tokens de entrada y un marcador inicial recuperado exactamente; respondió en 59,96 segundos. La reparación dirigida del dashboard aprobó 13 grupos externos y 900 casos adicionales. Un proyecto distinto de seis módulos aprobó 30 pruebas propias y 17 grupos externos. Estos resultados funcionales no demuestran fiabilidad universal. El 9B mantiene 16384 y Coder 14B, 8192. La cabecera del GGUF 27B declara contexto nativo 262144, pero no acredita la procedencia exacta de sus pesos.
 
 Se fija Ollama 0.40.11 para el 27B y se comprueba su versión antes de conectarlo. La instalación usa el mecanismo OLLAMA_VERSION de la documentación oficial: https://docs.ollama.com/linux#installing-specific-versions. OpenHands e imagen del agente siguen en 1.58.1.
 
@@ -19,3 +19,8 @@ El contenedor inicia con acceso temporal al directorio montado, cuyo padre en Or
 ## Evidencia inicial
 
 En v40, aún con contexto 16384, una respuesta real duró 150,79 segundos y llegó con HTTP 200: 130 funciones correctas según verificación independiente del AST. Sin embargo, el dashboard no terminó y su módulo pasó 8/13 comprobaciones independientes. Se conservan los intentos fallidos; ese resultado no se presenta como estabilidad del agente. Las pruebas de 32K se registrarán por separado al terminar.
+
+
+## Comprobaciones ejecutables del proyecto
+
+Oracle admite un plan `JARVIS_CHECKS.json` capturado antes de actuar el agente. Ejecuta hasta cuatro comprobaciones dentro del contenedor, con tiempo y salida limitados, y protege por hash el manifiesto y los archivos de aceptación indicados. Si fallan, permite una única corrección automática con las salidas como diagnóstico; vuelve a comprobar y falla la tarea si persiste el error. Consulta [oracle/PROJECT-CHECKS.md](oracle/PROJECT-CHECKS.md). Sin manifiesto no se activan comprobaciones adicionales. No se alteran los pesos del modelo ni se promete eliminar todos sus errores.
