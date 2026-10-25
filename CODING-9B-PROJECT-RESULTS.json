@@ -1,0 +1,32 @@
+{
+  "model": "qwen-coder-eval:latest",
+  "kernelVersion": 38,
+  "kernelStatus": "COMPLETE",
+  "context": 16384,
+  "taskId": "7b983a96-aaf9-4b21-8280-f235f05c4bdd",
+  "status": "review",
+  "agentTests": 5,
+  "independentTests": 4,
+  "independentPassed": 4,
+  "filesSha256": {
+    "stock.py": "45fcd6ad21390322439572f43deb12cf0922b6232f5b3f57dce42f47176543c9",
+    "report.py": "b7ff0b7a1fb2f41f6a298055c17e0c6ab61b106b0994f259b15572d5025e7105",
+    "test_stock.py": "49bc1d698ffeb8e7af803c6e4a7ceae4718ad6d9b21a9f656e1a39257c366d2e"
+  },
+  "runtime": {
+    "ollamaVersion": "0.40.11",
+    "models": [
+      {
+        "name": "qwen-coder-eval:latest",
+        "size": 5887271895,
+        "size_vram": 5887271895,
+        "context_length": 16384
+      }
+    ],
+    "gpuSnapshot": [
+      "Tesla T4, 15360, 5743",
+      "Tesla T4, 15360, 0"
+    ]
+  },
+  "limitation": "Proyecto peque\u00f1o de tres archivos; primer intento fall\u00f3 con HTTP 429. No demuestra precisi\u00f3n general."
+}
