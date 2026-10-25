@@ -25,7 +25,7 @@ lock = asyncio.Lock()
 app = FastAPI()
 VIDEO_PRESETS = {
     'draft': {'width': 320, 'height': 192, 'frames': 9, 'steps': 8},
-    'standard': {'width': 640, 'height': 384, 'frames': 17, 'steps': 20},
+    'standard': {'width': 640, 'height': 384, 'frames': 49, 'steps': 50},
 }
 
 
@@ -335,6 +335,14 @@ def configure_wan():
         print('JARVIS checkpoint Wan cargado en FP16.', flush=True)
         return model
     model_module.WanModel.from_pretrained = classmethod(load_model)
+    original_forward = model_module.WanModel.forward
+    def finite_forward(self, *args, **kwargs):
+        output = original_forward(self, *args, **kwargs)
+        if not all(torch.isfinite(tensor).all() for tensor in output):
+            raise RuntimeError('Wan produjo valores no finitos; la precisión actual no es válida en esta GPU')
+        return output
+    model_module.WanModel.forward = finite_forward
+
     # Verify chunk boundaries and padding before loading the large checkpoints.
     q, k, v = [torch.randn(2, n, 2, 16) for n in (260, 11, 11)]
     lengths = torch.tensor([11, 7])

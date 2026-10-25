@@ -33,3 +33,13 @@ del acceso al dataset; todavía necesita una ejecución real.
 
 El guardado de PNG en Drive sí se comprobó con el resultado real de FLUX: creación
 y posterior listado con el conector existente. No se cambiaron permisos del archivo.
+
+## Resultado visual del primer MP4
+
+Se generó y descargó un MP4 de 320×192, 9 cuadros, 0,375 s, 111145 bytes.
+El navegador lo decodificó y Drive confirmó el guardado. Sin embargo, la inspección
+visual mostró manchas de color, sin el objeto solicitado: la calidad NO está
+validada. Se separa este diagnóstico técnico del ensayo visual de 49 cuadros
+y 50 pasos (~2,04 s), todavía no probado. Se comprueban valores finitos en
+la salida del modelo; esto detecta corrupción numérica, pero no garantiza calidad
+semántica. No se ha resuelto aún la compatibilidad visual de Wan FP16 en T4.

@@ -16,7 +16,7 @@ class VideoPresetTest(unittest.TestCase):
         r=self.create({'prompt':'A robot waving','preset':'draft'});j=json.loads(r.body)
         self.assertEqual(r.status_code,202);self.assertEqual((j['width'],j['height'],j['frames'],j['steps']),(320,192,9,8))
         self.assertNotIn('prompt',j);self.assertNotIn('path',j)
-        j=json.loads(self.create({'prompt':'A robot waving'}).body);self.assertEqual((j['width'],j['frames'],j['steps']),(640,17,20))
+        j=json.loads(self.create({'prompt':'A robot waving'}).body);self.assertEqual((j['width'],j['frames'],j['steps']),(640,49,50))
     def test_client_cannot_invent_unbounded_presets(self):
         for bad in ['8192x8192',[],{},None]:
             self.assertEqual(self.create({'prompt':'x','preset':bad}).status_code,400)
