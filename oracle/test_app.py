@@ -103,7 +103,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
                 response = await self.client.post('/v1/tasks', json={'kind': 'plan', 'prompt': 'Test', 'model': candidate})
                 self.assertEqual(response.status_code, 202)
                 self.assertEqual(response.json()['model'], candidate)
-                self.module.ACTIVE.clear()
+                await self.client.post('/v1/tasks/'+response.json()['id']+'/cancel')
             response = await self.client.post('/v1/tasks', json={'kind': 'plan', 'prompt': 'Test', 'model': 'unknown-paid-api'})
             self.assertEqual(response.status_code, 400)
 
