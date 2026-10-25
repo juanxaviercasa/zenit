@@ -14,8 +14,23 @@ Las propuestas locales se comprueban por separado en modo Solicitar aprobación,
 
 ## Compatibilidad detectada
 
-La primera ejecución del 9B descargó los pesos temporales desde el dataset propio, identificó familia `qwen35`, 9.2B, Q4_K_M y contexto 4096. Ollama confirmó 34/34 capas en GPU. Las tres solicitudes de código funcionaron. Las propuestas locales fallaron por `System message must be at the beginning`: la plantilla no acepta las dos instrucciones system que estaba enviando el router. Se añadió normalización a una sola instrucción system inicial, conservando el contenido y sin modificar los mensajes originales. La regresión tiene pruebas unitarias y debe verificarse de nuevo en GPU.
+La primera ejecución del 9B descargó los pesos temporales desde el dataset propio, identificó familia `qwen35`, 9.2B, Q4_K_M y contexto 4096. Ollama confirmó 34/34 capas en GPU. Las tres solicitudes de código funcionaron. Las propuestas locales fallaron por `System message must be at the beginning`: la plantilla no acepta las dos instrucciones system que estaba enviando el router. Se añadió normalización a una sola instrucción system inicial, conservando el contenido y sin modificar los mensajes originales. La regresión tiene pruebas unitarias y se verificó después en GPU: las dos propuestas de comandos se prepararon correctamente.
 
 ## Criterios de promoción
 
 El candidato continúa experimental. Una respuesta sintácticamente válida no basta: debe cumplir las pruebas, respetar el contrato de herramientas y completar una tarea real de desarrollo antes de sustituir el perfil estable. El de 27B y el Coder 32B permanecen fuera de este banco inicial.
+
+## Resultado de la comparación
+
+| Modelo | Código, primer intento | Después de un feedback | Propuestas locales |
+|---|---:|---:|---:|
+| Coder 14B Q4_K_M | 2/3 | 3/3 | 2/2 |
+| Derivado Qwen3.5-9B Q4_K_M | 2/3 | 3/3 | 2/2 |
+
+Ambos modificaban la entrada en fusión de intervalos. Se les proporcionó la misma descripción del fallo (`input list was mutated`) junto con su solución anterior; ambos lo corrigieron y pasaron las mismas pruebas. Las otras dos tareas fueron duplicados estables y puertos. El caso `+80` se excluyó del evaluador porque la consigna no prohibía expresamente signos; no se usó como fallo del modelo.
+
+Las propuestas se comprobaron con modo Solicitar aprobación. El historial permaneció en tres trabajos previos: no se enviaron nuevos trabajos al agente local. Las funciones Python se evaluaron por separado con los límites descritos arriba.
+
+Las ejecuciones privadas fueron v31 (9B inicial), v32 (14B) y v33 (9B con corrección de compatibilidad y feedback). La versión inicial v31 tuvo el fallo técnico de plantilla; no se cuenta como fallo semántico del modelo en las propuestas. La API de Kaggle confirmó COMPLETE en las tres, sin GPU activa al finalizar. Los metadatos y resultados consolidados están en CODING-EVALUATION-RESULTS.json.
+
+Validación de código de JARVIS: 77 pruebas Node y 15 Python aprobadas. La igualdad en tres ejercicios no permite afirmar igualdad general ni mayor velocidad. Se mantiene la opción estable y se ofrece 9B como alternativa experimental para evaluación, sin activar 27B/32B.

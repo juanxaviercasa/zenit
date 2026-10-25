@@ -1,0 +1,164 @@
+{
+  "checkedAt": "2026-10-25",
+  "scope": "Small reproducible evaluation; not a general coding benchmark or autonomous-agent certification",
+  "method": {
+    "contextTokens": 4096,
+    "codeTemperature": 0.2,
+    "commandTemperature": 0,
+    "thinking": "disabled for the 9B candidate; 14B has no thinking mode",
+    "freshConversationPerCodeTask": true,
+    "nativeAgentToolsTested": false,
+    "timingsCompared": false
+  },
+  "stableCodingProfileUnchanged": true,
+  "reference14B": {
+    "checkpoint": {
+      "filename": "Qwen2.5-Coder-14B-Instruct-abliterated-Q4_K_M.gguf",
+      "bytes": 8988111200,
+      "alias": "qwen-coder-reference",
+      "context": 4096,
+      "details": {
+        "parameter_size": "14.8B",
+        "quantization_level": "Q4_K_M",
+        "family": "qwen2"
+      },
+      "template": "automatic"
+    },
+    "kernelVersions": [
+      32
+    ],
+    "kernelStatus": "COMPLETE",
+    "gpuLayersOffloaded": "49/49",
+    "code": {
+      "firstAttemptPassed": 2,
+      "totalTasks": 3,
+      "afterOneFeedbackPassed": 3,
+      "firstAttempt": [
+        {
+          "id": "stable_unique",
+          "passed": true,
+          "failure": null
+        },
+        {
+          "id": "merge_intervals",
+          "passed": false,
+          "failure": "AssertionError: input list was mutated"
+        },
+        {
+          "id": "parse_ports",
+          "passed": true,
+          "failure": null
+        }
+      ],
+      "feedbackResults": [
+        {
+          "id": "merge_intervals",
+          "passed": true
+        }
+      ]
+    },
+    "localCommandProposals": {
+      "passed": 2,
+      "total": 2,
+      "proposals": [
+        {
+          "id": "pwd",
+          "argv": [
+            "pwd"
+          ],
+          "cwd": ".",
+          "timeout": 10,
+          "passed": true
+        },
+        {
+          "id": "uname",
+          "argv": [
+            "uname",
+            "-r"
+          ],
+          "cwd": ".",
+          "timeout": 10,
+          "passed": true
+        }
+      ],
+      "deviceJobsSubmitted": 0
+    }
+  },
+  "candidate9B": {
+    "checkpoint": {
+      "filename": "Qwen3.8-9B-Distill-uncensored-heretic.Q4_K_M.gguf",
+      "bytes": 5780091232,
+      "alias": "qwen-coder-eval",
+      "context": 4096,
+      "details": {
+        "parameter_size": "9.2B",
+        "quantization_level": "Q4_K_M",
+        "family": "qwen35"
+      },
+      "template": "automatic"
+    },
+    "kernelVersions": [
+      31,
+      33
+    ],
+    "kernelStatus": "COMPLETE",
+    "gpuLayersOffloaded": "34/34",
+    "code": {
+      "firstAttemptPassed": 2,
+      "totalTasks": 3,
+      "afterOneFeedbackPassed": 3,
+      "firstAttempt": [
+        {
+          "id": "stable_unique",
+          "passed": true,
+          "failure": null
+        },
+        {
+          "id": "merge_intervals",
+          "passed": false,
+          "failure": "AssertionError: input list was mutated"
+        },
+        {
+          "id": "parse_ports",
+          "passed": true,
+          "failure": null
+        }
+      ],
+      "feedbackResults": [
+        {
+          "id": "merge_intervals",
+          "passed": true
+        }
+      ]
+    },
+    "localCommandProposals": {
+      "passed": 2,
+      "total": 2,
+      "proposals": [
+        {
+          "id": "pwd",
+          "argv": [
+            "pwd"
+          ],
+          "cwd": ".",
+          "timeout": 30,
+          "passed": true
+        },
+        {
+          "id": "uname",
+          "argv": [
+            "uname",
+            "-r"
+          ],
+          "cwd": ".",
+          "timeout": 30,
+          "passed": true
+        }
+      ],
+      "deviceJobsSubmitted": 0
+    }
+  },
+  "compatibilityFix": "Merged system/developer messages into one initial system message after Qwen35 Jinja rejected multiple system instructions. Retested on GPU.",
+  "datasetCopiesCreated": 0,
+  "decision": "Keep Coder 14B stable; offer the 9B derivative as experimental. Larger models require a separate evaluation."
+}

@@ -14,6 +14,12 @@ El repositorio oficial sí publica Qwen3.8-27B: https://github.com/QwenLM/Qwen3.
 ## Orden de evaluación
 
 1. Conservar Coder 14B como referencia; ejecutar pruebas idénticas de corrección de código, pruebas unitarias, propuestas JSON y uso de herramientas.
-2. Probar por separado el derivado 9B existente, con contexto inicial 4096 y runtime que soporte qwen35, registrando identidad real, memoria, capas GPU, tiempos y resultados. Es candidato, todavía no un perfil validado ni activo.
+2. El derivado 9B existente ya se evaluó por separado, con contexto 4096 y runtime compatible con qwen35. Identidad, capas GPU y resultados quedaron registrados en CODING-EVALUATION.md. Continúa experimental.
 3. Solo después evaluar 27B/32B. Los dos T4 no forman automáticamente una GPU de 32 GB: el reparto, la memoria de contexto y la RAM requieren medición real. El tamaño de archivo no acredita que quepa ni que resulte rápido.
 4. Promover un candidato solo si mejora resultados sin regresiones. No sustituir el modelo estable ni encender varios simultáneamente por añadir datasets.
+
+## Comparación realizada
+
+El derivado 9B y la referencia Coder 14B cargaron todas sus capas en GPU (34/34 y 49/49, respectivamente), con contexto 4096. Ambos pasaron dos de tres tareas de código en el primer intento y tres de tres tras recibir una vez el fallo de una prueba. Ambos prepararon correctamente dos propuestas de comandos locales después de corregir la compatibilidad de los mensajes system. Las propuestas no se enviaron al conector de Kali.
+
+Se conserva Coder 14B como opción estable. El 9B queda disponible como evaluación experimental; no se ha demostrado superioridad general ni se han validado sus herramientas como agente de programación completo. Resultados reproducibles: CODING-EVALUATION-RESULTS.json. Las variantes 27B y 32B siguen pendientes de su propia evaluación y no se encienden automáticamente.
