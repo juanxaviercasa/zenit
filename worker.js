@@ -1,3 +1,4 @@
+import {codingProfile} from './coding-models.js';
 import {runner,router,media} from './runner-template.js';
 import {profiles,publicCatalog} from './catalog.js';
 import {equal,issueSession,validSession,tunnelOrigin,publicState} from './security.js';
@@ -55,7 +56,7 @@ export default {
       if(path==='/api/voice/ws'&&request.headers.get('Origin')!==u.origin)return json({detail:'Origen no autorizado'},403);
       if((path==='/api/tasks'||path==='/api/voice/offer')&&request.method==='POST'){
         const state=await (await engine.fetch(new Request(u.origin+'/api/status'))).json();
-        const body=await request.clone().json().catch(()=>({}));const needed=path==='/api/voice/offer'?'chat':body.kind==='coding'?'coding':body.kind==='browser'?'browser':'chat';
+        const body=await request.clone().json().catch(()=>({}));if(body.kind==='coding'){try{codingProfile(body.model)}catch{return json({detail:'Modelo de programación no permitido'},400)}}const needed=path==='/api/voice/offer'?'chat':body.kind==='coding'?codingProfile(body.model):body.kind==='browser'?'browser':'chat';
         if(state.phase!=='ready'||state.profile!==needed)return json({detail:'Enciende el especialista '+needed+' antes de iniciar esta tarea.'},409);
         if(path==='/api/tasks')await engine.fetch(new Request(u.origin+'/api/activity',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({leaseSeconds:960})}));
       }

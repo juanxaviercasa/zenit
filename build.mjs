@@ -53,3 +53,5 @@ await copyFile('composer-draft.js','public/composer-draft.js');
 await copyFile('media-recovery.js','public/media-recovery.js');
 
 await copyFile('media-library.js','public/media-library.js');
+
+await copyFile('coding-models.js','public/coding-models.js');

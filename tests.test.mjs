@@ -259,3 +259,18 @@ test('27B evaluation pins only the existing large checkpoint',async()=>{
  assert.deepEqual(launch.datasetDataSources,profiles.coding_eval.datasets);
  assert.equal(profiles.coding.checkpoint.bytes,8988111200);assert.equal(data.get('session').profile,'coding_eval_27b');
 });
+
+test('coding task gate pairs heavy models with their exact running profile',async()=>{
+ const {env}=engine();let active='coding_eval_27b',delivered=0;
+ env.ENGINE={idFromName:name=>name,get:name=>({fetch:async r=>{
+  if(name==='personal-workspace-v1'){delivered++;return Response.json({accepted:true})}
+  return Response.json(new URL(r.url).pathname==='/api/status'?{phase:'ready',profile:active}:{});
+ }})};
+ const cookie='jarvis_session='+await issueSession(env.SESSION_SECRET);
+ const request=model=>new Request(env.APP_ORIGIN+'/api/tasks',{method:'POST',headers:{Origin:env.APP_ORIGIN,Cookie:cookie,'Content-Type':'application/json'},body:JSON.stringify({kind:'coding',model,prompt:'test project',confirmed:true})});
+ assert.equal((await worker.fetch(request('qwen-coder-eval-27b:latest'),env)).status,200);
+ assert.equal(delivered,1);
+ assert.equal((await worker.fetch(request('qwen-coder:latest'),env)).status,409);
+ assert.equal((await worker.fetch(request('unknown'),env)).status,400);
+ assert.equal(delivered,1);
+});
