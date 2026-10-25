@@ -1,5 +1,5 @@
 // Device-local text drafts only. Never stores attachments, credentials or results.
-const profiles=new Set(['chat','coding','browser','research','audio','image','video']);
+const profiles=new Set(['chat','coding','browser','research','audio','image','video','video_ltx']);
 export class DraftStore {
  constructor(storage,now=()=>Date.now()){this.storage=storage;this.now=now;this.prefix='jarvis-draft-v1:';}
  key(profile){if(!profiles.has(profile))throw Error('Perfil de borrador desconocido');return this.prefix+profile;}

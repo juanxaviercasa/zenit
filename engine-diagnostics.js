@@ -27,7 +27,7 @@ export function summarizeEngineLog(value, secrets=[]){
 }
 
 export async function readEngineDiagnosticFile(files,profile,fetcher=fetch){
- const names=profile==='image'?['comfy.log']:profile==='video'?['comfy.log','video-generation.log']:[];
+ const names=profile==='image'?['comfy.log']:['video','video_ltx'].includes(profile)?['comfy.log','video-generation.log']:[];
  if(!names.length||!Array.isArray(files))return null;
  const file=names.map(name=>files.find(item=>(item.fileName||item.file_name)===name)).find(Boolean);
  const name=file?.fileName||file?.file_name;

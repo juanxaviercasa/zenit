@@ -48,7 +48,7 @@ export default {
       if(path==='/api/quota'&&request.method==='GET'){
         const state=await(await engine.fetch(new Request(u.origin+'/api/status'))).json();
         const account=state.compute?.account||env.KAGGLE_KERNEL.split('/')[0],suffix=(state.profile||'chat').toUpperCase();
-        const assigned=env['KAGGLE_KERNEL_'+suffix];const token=assigned?.split('/')[0]===account?env['KAGGLE_API_TOKEN_'+suffix]:env.KAGGLE_API_TOKEN;
+        const assigned=env['KAGGLE_KERNEL_'+suffix];const token=assigned?.split('/')[0]===account?(env['KAGGLE_API_TOKEN_'+suffix]||(suffix==='VIDEO_LTX'?env.KAGGLE_API_TOKEN:undefined)):env.KAGGLE_API_TOKEN;
         const cached=quotaCache.get(account);if(cached&&Date.now()-cached.checkedAt<60000)return json(cached);
         try{const response=await fetch(rpc+'GetAcceleratorQuotaStatistics',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:'{}',redirect:'manual',signal:AbortSignal.timeout(15000)});if(!response.ok)throw Error();const data=await response.json();if(!data.gpuQuota)throw Error();const result={account,checkedAt:Date.now(),gpu:data.gpuQuota,resetsAt:data.quotaRefreshTime||null};quotaCache.set(account,result);return json(result)}catch{return json({detail:'Kaggle no permitió consultar la cuota de esta cuenta mediante esta API. Consulta su panel; no se estiman horas restantes.'},503)}
       }
@@ -149,7 +149,7 @@ export class KaggleEngine {
     const s=await this.ctx.storage.get('session');
     if(s?.phase!=='ready'||Date.now()-s.lastSeen>120000)return json({detail:'La IA todavía no está conectada. Enciéndela y espera al arranque.'},503);
     if(/^\/api\/media\/jobs(?:\/[a-f0-9]{32}(?:\/result)?)?$/.test(path)){
-      if(!['image','video'].includes(s.profile))return json({detail:'Enciende el perfil de imágenes o video para generar.'},409);
+      if(!['image','video','video_ltx'].includes(s.profile))return json({detail:'Enciende el perfil de imágenes o video para generar.'},409);
       if(!['GET','POST'].includes(method)||(method==='POST'&&path!=='/api/media/jobs'))return json({detail:'Método no permitido'},405);
       let body;
       if(method==='POST'){
@@ -206,11 +206,11 @@ export class KaggleEngine {
     if(existing&&['starting','ready','stopping','unknown'].includes(existing.phase))return publicState(existing);
     const profile=template.profile||'chat';
     if(!Object.hasOwn(profiles,profile))throw Error('Perfil desconocido');
-    const pool=profile.toUpperCase();const poolToken=this.env['KAGGLE_API_TOKEN_'+pool],poolKernel=this.env['KAGGLE_KERNEL_'+pool];
+    const pool=profile.toUpperCase();const poolToken=this.env['KAGGLE_API_TOKEN_'+pool]||(profile==='video_ltx'?this.env.KAGGLE_API_TOKEN:undefined),poolKernel=this.env['KAGGLE_KERNEL_'+pool];
     if(Boolean(poolToken)!==Boolean(poolKernel))throw Error('La cuenta de este especialista necesita token y notebook propios.');
     const kernel=poolKernel||this.env.KAGGLE_KERNEL;
     const runId=crypto.randomUUID(),key=crypto.randomUUID()+crypto.randomUUID();
-    const s={runId,key,profile,kernel,pool:poolToken?pool:null,phase:'starting',message:'Kaggle está en cola o preparando modelos. Puede tardar varios minutos.',startedAt:Date.now(),lastSeen:0,models:[]};
+    const s={runId,key,profile,kernel,pool:profile==='video_ltx'?null:(poolToken?pool:null),phase:'starting',message:'Kaggle está en cola o preparando modelos. Puede tardar varios minutos.',startedAt:Date.now(),lastSeen:0,models:[]};
     await this.ctx.storage.put('session',s);
     s.lastActivity=Date.now();s.maxSessionSeconds=Math.min(10800,Math.max(600,Number(this.env.SESSION_TIMEOUT_SECONDS)||3600));s.idleSeconds=900;await this.ctx.storage.put('session',s);
     const config={runId,key,profile,idleSeconds:900,maxSessionSeconds:s.maxSessionSeconds,callback:this.env.APP_ORIGIN+'/api/internal/heartbeat'};

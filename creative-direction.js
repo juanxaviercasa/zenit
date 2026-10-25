@@ -34,7 +34,7 @@ if (typeof document !== 'undefined') {
  const open=()=>{field('kind').value=$('#mode').value==='video'?'video':'image';update();if(!dialog.open)dialog.showModal();};
  const button=document.createElement('button');button.type='button';button.id='creativeOpen';button.textContent='Dirección creativa';button.onclick=open;
  $('.tool-row').append(button);
- const sync=()=>{button.hidden=!['image','video'].includes($('#mode').value);};
+ const sync=()=>{button.hidden=!['image','video','video_ltx'].includes($('#mode').value);};
  $('#mode').addEventListener('change',sync);
  document.addEventListener('jarvis-profile-selected',sync);
  document.addEventListener('jarvis-route',sync);

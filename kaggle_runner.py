@@ -177,7 +177,7 @@ try:
     if profile in ('chat', 'coding', 'browser', 'research'):
         server = prepare_chat()
     else:
-        message = 'Preparando FLUX para imágenes' if profile == 'image' else 'Preparando Wan para video'
+        message = 'Preparando FLUX para imágenes' if profile == 'image' else ('Preparando LTX-2.5 con audio' if profile == 'video_ltx' else 'Preparando Wan para video')
         Path('/kaggle/working/media_engine.py').write_text(MEDIA_SOURCE)
         sys.path.insert(0, '/kaggle/working')
         from media_engine import prepare

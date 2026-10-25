@@ -172,12 +172,12 @@ def public_job(job):
 
 @app.get('/health')
 def health():
-    if PROFILE in ('image', 'video'):
+    if PROFILE in ('image', 'video', 'video_ltx'):
         try:
             requests.get(COMFY + '/system_stats', timeout=10).raise_for_status()
         except requests.RequestException:
             return JSONResponse({'detail': 'El motor de imágenes no responde'}, status_code=503)
-    return {'status': 'ok', 'models': ['flux-schnell' if PROFILE == 'image' else 'wan22-ti2v-5b'], 'busy': any(j.get('status') in ('queued','running') for j in jobs.values())}
+    return {'status': 'ok', 'models': ['flux-schnell' if PROFILE == 'image' else ('ltx-2.5-distilled-q4-audio-video' if PROFILE == 'video_ltx' else 'wan22-ti2v-5b')], 'busy': any(j.get('status') in ('queued','running') for j in jobs.values())}
 
 
 @app.post('/v1/media/jobs')
@@ -205,7 +205,9 @@ async def create_job(request: Request):
         return JSONResponse({'detail': 'Ya hay una generación en curso'}, status_code=429)
     if len(jobs) >= 20:
         return JSONResponse({'detail': 'Límite de 20 generaciones por sesión. Descarga los resultados y reinicia la IA.'}, status_code=429)
-    job = {'id': secrets.token_hex(16), 'kind': PROFILE, 'status': 'queued', 'prompt': prompt, 'seed': seed, 'size': size, 'createdAt': int(time.time()*1000)}
+    job = {'id': secrets.token_hex(16), 'kind': 'video' if PROFILE == 'video_ltx' else PROFILE, 'status': 'queued', 'prompt': prompt, 'seed': seed, 'size': size, 'createdAt': int(time.time()*1000)}
+    if PROFILE == 'video_ltx':
+        job.update(preset=preset,width=640,height=384,frames=97,steps=11,fps=24,audio=True,model='ltx-2.5-distilled-q4-audio-video')
     if PROFILE == 'video':
         job.update(preset=preset, **VIDEO_PRESETS[preset])
     jobs[job['id']] = job
@@ -302,6 +304,8 @@ def prepare(command, processes, check_stop, report=None):
             except requests.RequestException:
                 time.sleep(2)
         raise RuntimeError('ComfyUI no respondió durante el arranque')
+    if PROFILE == 'video_ltx':
+        return prepare_ltx(command, processes, check_stop, report)
     return prepare_wan_reference(command, processes, check_stop, report)
 
 # API graph transcribed from Comfy-Org/workflow_templates at
@@ -371,13 +375,14 @@ def prepare_wan_reference(command, processes, check_stop, report):
 
 
 def generate_video(job):
-    graph=wan_reference_workflow(job['prompt'],job['seed'],49)
-    job.update(width=1280,height=704,frames=49,steps=20,reference='Comfy-Org workflow 67984637',stage='Flujo oficial: cargando modelos y codificando texto')
+    ltx=PROFILE == 'video_ltx'
+    graph=ltx_workflow(job['prompt'],job['seed']) if ltx else wan_reference_workflow(job['prompt'],job['seed'],49)
+    if not ltx:job.update(width=1280,height=704,frames=49,steps=20,reference='Comfy-Org workflow 67984637',stage='Flujo oficial: cargando modelos y codificando texto')
     job['_logOffset']=(ROOT/'comfy.log').stat().st_size
     r=requests.post(COMFY+'/prompt',json={'prompt':graph},timeout=30);r.raise_for_status();submitted=r.json()
     if submitted.get('node_errors') or not submitted.get('prompt_id'):
         print('JARVIS nodos rechazados:',json.dumps(submitted.get('node_errors',{}))[:4000],flush=True)
-        raise RuntimeError('ComfyUI rechazó el flujo oficial Wan antes de generar')
+        raise RuntimeError('ComfyUI rechazó el flujo de video antes de generar')
     prompt_id=submitted['prompt_id'];deadline=time.monotonic()+1500
     while time.monotonic()<deadline:
         update_flux_progress(job)
@@ -385,8 +390,8 @@ def generate_video(job):
         if record:
             if record.get('status',{}).get('status_str')=='error':
                 kind=next((data.get('exception_type','') for event,data in record.get('status',{}).get('messages',[]) if event=='execution_error'),'')
-                raise RuntimeError('El flujo oficial Wan falló ('+kind[:80]+'). Consulta comfy.log')
-            output=record.get('outputs',{}).get('58',{})
+                raise RuntimeError('El flujo de video falló ('+kind[:80]+'). Consulta comfy.log')
+            output=record.get('outputs',{}).get('75' if ltx else '58',{})
             for item in output.get('images',[])+output.get('videos',[]):
                 if str(item.get('filename','')).endswith('.mp4'):
                     r=requests.get(COMFY+'/view',params={k:item[k] for k in ['filename','subfolder','type'] if k in item},timeout=90);r.raise_for_status()
@@ -394,4 +399,4 @@ def generate_video(job):
             if record.get('status',{}).get('completed'):raise RuntimeError('El flujo oficial terminó sin MP4')
         time.sleep(2)
     requests.post(COMFY+'/interrupt',timeout=10)
-    raise RuntimeError('El flujo oficial Wan superó 25 minutos')
+    raise RuntimeError('El flujo de video superó 25 minutos')
