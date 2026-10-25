@@ -22,6 +22,10 @@ jobs = {}
 tasks = set()
 lock = asyncio.Lock()
 app = FastAPI()
+VIDEO_PRESETS = {
+    'draft': {'width': 320, 'height': 192, 'frames': 9, 'steps': 8},
+    'standard': {'width': 640, 'height': 384, 'frames': 17, 'steps': 20},
+}
 
 
 @app.middleware('http')
@@ -123,12 +127,13 @@ def update_flux_progress(job):
 
 
 def generate_video(job):
+    settings = VIDEO_PRESETS[job.get('preset', 'standard')]
     checkpoint = find_file('Wan2.2_VAE.pth').parent
     target = ROOT / ('jarvis-' + job['id'] + '.mp4')
     launch = "import sys; sys.path.insert(0, '/kaggle/working'); from media_engine import configure_wan; configure_wan(); import runpy; runpy.run_path('generate.py', run_name='__main__')"
-    args = [sys.executable, '-c', launch, '--task', 'ti2v-5B', '--size', '640*384',
+    args = [sys.executable, '-c', launch, '--task', 'ti2v-5B', '--size', str(settings['width'])+'*'+str(settings['height']),
             '--ckpt_dir', str(checkpoint), '--offload_model', 'True', '--convert_model_dtype',
-            '--t5_cpu', '--frame_num', '17', '--sample_steps', '20',
+            '--t5_cpu', '--frame_num', str(settings['frames']), '--sample_steps', str(settings['steps']),
             '--base_seed', str(job['seed']), '--prompt', job['prompt'], '--save_file', str(target)]
     with open(ROOT / 'video-generation.log', 'w') as log:
         job['stage'] = 'Cargando Wan y preparando la descripción'
@@ -260,6 +265,9 @@ def configure_wan():
     SIZE_CONFIGS['640*384'] = (640, 384)
     MAX_AREA_CONFIGS['640*384'] = 640 * 384
     SUPPORTED_SIZES['ti2v-5B'] = (*SUPPORTED_SIZES['ti2v-5B'], '640*384')
+    SIZE_CONFIGS['320*192'] = (320, 192)
+    MAX_AREA_CONFIGS['320*192'] = 320 * 192
+    SUPPORTED_SIZES['ti2v-5B'] = (*SUPPORTED_SIZES['ti2v-5B'], '320*192')
     def load_model(cls, *args, **kwargs):
         from accelerate import init_empty_weights
         from safetensors import safe_open
@@ -338,6 +346,9 @@ async def create_job(request: Request):
         if size not in (512, 768):
             raise ValueError()
         seed = int(body.get('seed', secrets.randbelow(2**32)))
+        preset = body.get('preset', 'standard')
+        if preset not in VIDEO_PRESETS:
+            raise ValueError()
         if not 0 <= seed < 2**32:
             raise ValueError()
     except (ValueError, KeyError, TypeError, AttributeError):
@@ -347,6 +358,8 @@ async def create_job(request: Request):
     if len(jobs) >= 20:
         return JSONResponse({'detail': 'Límite de 20 generaciones por sesión. Descarga los resultados y reinicia la IA.'}, status_code=429)
     job = {'id': secrets.token_hex(16), 'kind': PROFILE, 'status': 'queued', 'prompt': prompt, 'seed': seed, 'size': size, 'createdAt': int(time.time()*1000)}
+    if PROFILE == 'video':
+        job.update(preset=preset, **VIDEO_PRESETS[preset])
     jobs[job['id']] = job
     task = asyncio.create_task(run_job(job))
     tasks.add(task)

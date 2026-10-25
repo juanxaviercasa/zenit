@@ -108,3 +108,18 @@ test('team registry exposes setup status without exposing stored API tokens',asy
  const {call,env}=setup();env.KAGGLE_TEAM_REGISTRY=JSON.stringify([{id:'cuenta_2',username:'team-user',credentialVerified:true,gpuVerified:false}]);env.KAGGLE_TEAM_2_API_TOKEN='never-expose-this-token';
  const response=await(await call('/api/workspace')).text();assert.ok(!response.includes('never-expose-this-token'));const data=JSON.parse(response);assert.equal(data.team[0].configured,true);assert.equal(data.team[0].gpuVerified,false);
 });
+
+test('Drive media saves bounded binary content privately without leaking credentials',async()=>{
+ const {ctx,env,data}=setup(),original=globalThis.fetch;
+ data.set('connector:drive',await seal({access_token:'private-drive-token',expiresAt:Date.now()+3600000},env.SESSION_SECRET));
+ const bytes=new Uint8Array([137,80,78,71,13,10,26,10,1,2,3]);let calls=0;
+ try{globalThis.fetch=async(url,options)=>{calls++;assert.match(url,/googleapis.com\/upload\/drive/);assert.equal(options.headers.Authorization,'Bearer private-drive-token');assert.equal(options.redirect,'manual');const body=new Uint8Array(await options.body.arrayBuffer());assert.ok(body.length>bytes.length);assert.ok(new TextDecoder().decode(body).includes('"mimeType":"image/png"'));return Response.json({id:'saved-file',name:'image.png',webViewLink:'https://drive.google.com/file/d/saved-file/view'})};
+ const request=(body=bytes,type='image/png',length)=>new Request(env.APP_ORIGIN+'/api/connectors/drive/media',{method:'POST',headers:{'Content-Type':type,...(length?{'Content-Length':String(length)}:{})},body});
+ const result=await platform(request(),ctx,env);assert.equal(result.status,201);assert.equal((await result.json()).id,'saved-file');
+ assert.equal((await platform(request('invalid'),ctx,env)).status,400);
+ assert.equal((await platform(request(bytes,'text/html'),ctx,env)).status,415);
+ assert.equal((await platform(request(bytes,'image/png',20000001),ctx,env)).status,413);
+ assert.equal(calls,1);
+ data.delete('connector:drive');assert.equal((await platform(request(),ctx,env)).status,409);
+ }finally{globalThis.fetch=original}
+});
