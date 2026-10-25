@@ -1,4 +1,4 @@
-# JARVIS Desktop · primera versión para Kali/Linux x64
+# JARVIS Desktop · versión 0.2 para Kali/Linux x64
 
 Aplicación independiente para archivos locales. Electron está fijado en
 package-lock.json. El editor se distribuye con la app, sin cargar código remoto
@@ -18,7 +18,7 @@ También puedes ejecutar `./jarvis-desktop` sin instalar. No requiere sudo.
    y salida acotada. No es una terminal PTY interactiva ni concede root.
 6. «Vista previa» sirve HTML estático y recursos relativos del proyecto en un
    puerto aleatorio de 127.0.0.1 con URL aleatoria. Cerrar la vista detiene el
-   servidor. No ejecuta todavía Vite, React, Python ni otros servidores dinámicos.
+   servidor. Además de HTML estático, «Iniciar aplicación» ejecuta Vite instalado en el proyecto, con autorización nativa, en 127.0.0.1. Compatible con React/Vite; no ejecuta todavía otros servidores dinámicos.
 7. «Conversación · JARVIS web» abre tu servicio existente: inicia sesión allí con
    tu clave habitual. La sesión queda en el perfil de la app, no se copia desde
    tu navegador. Los archivos locales no se envían automáticamente al modelo.
@@ -42,3 +42,49 @@ Node >=22.12: `npm ci`, `npx install-electron`, `npm test`, `npm start`.
 `JARVIS_SMOKE=1 xvfb-run -a node_modules/electron/dist/electron .` comprueba la
 ventana, el preload y un servidor de vista previa real sin tocar proyectos.
 No usar --no-sandbox ni ejecutar como root.
+
+## Asistente y habilidades
+
+El asistente es la vista inicial. Escribe una instrucción o pulsa Dictar. El
+dictado solicita permiso nativo y, al terminar, envía el audio a JARVIS/Kaggle.
+Debe haber sesión iniciada en la ventana JARVIS web y un motor de texto activo.
+El micrófono real y la inferencia real siguen pendientes de prueba con la cuenta
+del usuario. Las pruebas de interfaz utilizan una respuesta de modelo simulada.
+
+Las habilidades se seleccionan automáticamente o por elección: landing page,
+diseño web, React y depuración; se añade verificación. Hay adaptaciones breves
+para el contexto de 4096 tokens del motor actual. Las fuentes originales, sus
+licencias y revisiones fijas están en skills-bundle.json. Al arrancar se exporta
+la biblioteca estándar SKILL.md bajo userData/skills. No se ejecutan scripts de
+repositorios externos. Ver SKILLS-RESEARCH.md para procedencia y selección.
+
+Las propuestas no modifican archivos hasta pulsar Aplicar. Puedes habilitar por
+una hora el guardado automático de propuestas para la carpeta abierta, mediante
+confirmación nativa. Esto no autoriza comandos, borrados ni publicaciones. Al
+cambiar de carpeta se revoca. Los archivos existentes conservan versiones previas.
+Una propuesta de varios archivos no es una transacción atómica: si falla a mitad,
+se informa cuáles quedaron guardados; pueden recuperarse versiones anteriores.
+
+El contenido del archivo abierto solo se envía si marcas la casilla de contexto.
+No se envía el proyecto completo. Se limita el contexto para no saturar el motor;
+se rechazan solicitudes demasiado grandes y archivos con patrones de credenciales.
+
+El servidor Vite tiene límite de una hora y se detiene tras 15 minutos sin señales
+de uso desde la vista previa. Cerrar la vista previa, cambiar de proyecto o salir
+de la app detiene el servidor. Requiere dependencias instaladas previamente.
+Para crear el ejemplo React reproducible: node create-example.cjs <carpeta-nueva>. Sus archivos y dependencias fijas están en react-example.json. Abre la carpeta en JARVIS y usa Consola → Preparar dependencias.
+
+
+## Actualización 0.2
+
+La vista inicial prioriza instrucciones. El editor se muestra al abrir un archivo.
+El modo de archivos automáticos necesita una confirmación nativa por sesión y
+solo se aplica si la casilla sigue marcada en la solicitud. Las ejecuciones en
+consola mantienen su propia autorización; no hay un bucle autónomo ilimitado.
+Preparar dependencias es una acción explícita con límite de cinco minutos y
+scripts npm desactivados. Las demás órdenes manuales mantienen el límite de 30 s.
+
+Validado: 16 pruebas de núcleo; propuesta y aplicación automática en interfaz con
+modelo simulado; React/Vite real, interacción y actualización de CSS mediante HMR;
+autoguardado, vista previa y cierre. Falta validación de inferencia real de Kaggle,
+sesión del usuario en la app y dictado con micrófono físico.

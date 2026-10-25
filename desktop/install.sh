@@ -2,7 +2,7 @@
 set -eu
 if [ "$(id -u)" -eq 0 ]; then echo 'Instala como usuario normal, sin sudo.'; exit 1; fi
 source_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-target="$HOME/.local/share/jarvis-desktop"
+target="$HOME/.local/share/jarvis-desktop-0.2.0"
 mkdir -p "$target" "$HOME/.local/share/applications"
 cp -a "$source_dir/." "$target/"
 cat > "$HOME/.local/share/applications/jarvis-desktop.desktop" <<DESKTOP
@@ -10,7 +10,7 @@ cat > "$HOME/.local/share/applications/jarvis-desktop.desktop" <<DESKTOP
 Type=Application
 Name=JARVIS Desktop
 Comment=Proyectos locales, autoguardado y JARVIS web
-Exec="$target/jarvis-desktop"
+Exec="$target/jarvis-desktop-0.2.0"
 Icon=$target/icon.svg
 Terminal=false
 Categories=Development;

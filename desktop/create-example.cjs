@@ -1,0 +1,2 @@
+const fs=require('node:fs/promises'),path=require('node:path');
+(async()=>{const target=path.resolve(process.argv[2]||'jarvis-react-example');await fs.mkdir(target);for(const [name,text]of Object.entries(require('./react-example.json'))){if(path.basename(name)!==name)throw Error('Nombre inválido');await fs.writeFile(path.join(target,name),text,{flag:'wx'})}console.log('Ejemplo creado: '+target+'\nÁbrelo en JARVIS Desktop, Consola → Preparar dependencias → Iniciar aplicación.')})().catch(e=>{console.error(e.message);process.exitCode=1});
