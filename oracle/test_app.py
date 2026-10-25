@@ -98,6 +98,12 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(response.json()['model'], expected)
             response = await self.client.post('/v1/tasks', json={'kind': 'plan', 'prompt': 'Test', 'model': 'qwen-coder:latest'})
             self.assertEqual(response.json()['model'], 'qwen-coder:latest')
+            # Explicit heavy candidates must remain selected, never revert to 14B.
+            for candidate in ('qwen-coder-eval:latest', 'qwen-coder-eval-27b:latest'):
+                response = await self.client.post('/v1/tasks', json={'kind': 'plan', 'prompt': 'Test', 'model': candidate})
+                self.assertEqual(response.status_code, 202)
+                self.assertEqual(response.json()['model'], candidate)
+                self.module.ACTIVE.clear()
             response = await self.client.post('/v1/tasks', json={'kind': 'plan', 'prompt': 'Test', 'model': 'unknown-paid-api'})
             self.assertEqual(response.status_code, 400)
 

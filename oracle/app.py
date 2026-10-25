@@ -150,7 +150,7 @@ async def create(request: Request):
         b = await body(request)
         kind, prompt = b.get('kind'), b.get('prompt')
         model = b.get('model', 'auto')
-        if model not in ('auto', 'hermes-agent:latest', 'qwen-coder:latest', 'qwen-chat:latest'):
+        if model not in ('auto', 'hermes-agent:latest', 'qwen-coder:latest', 'qwen-coder-eval:latest', 'qwen-coder-eval-27b:latest', 'qwen-chat:latest'):
             raise ValueError('Modelo no permitido')
         selected_model = ({'coding': 'qwen-coder:latest', 'browser': 'hermes-agent:latest'}.get(kind, 'qwen-chat:latest')) if model == 'auto' else model
         if kind not in ('plan', 'browser', 'coding') or not isinstance(prompt, str) or not 1 <= len(prompt.strip()) <= 10000:
