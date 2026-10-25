@@ -103,3 +103,14 @@ propuestas simuladas. La inferencia real y el micrófono físico siguen requirie
 su comprobación con una sesión iniciada y el especialista de texto encendido.
 La vista previa HTML también se actualiza al aplicar propuestas automáticamente;
 la prueba de interfaz verifica el contenido del iframe tras guardar la propuesta.
+
+## Validación real 0.2.3
+
+El 24 de octubre de 2026 se verificó la sesión autenticada de Electron y una
+inferencia real con los módulos instalados de Desktop, sin simular respuestas.
+La propuesta modificó únicamente un HTML de prueba; se comprobó que nada cambiaba
+antes de aplicar, que se guardaba la versión anterior, que la vista previa local
+respondía HTTP 200 con el contenido exacto y que el archivo persistía al reabrir
+el proyecto. La GPU se apagó después y Kaggle confirmó COMPLETE.
+Esta integración no sustituye una prueba física del micrófono ni verifica cada
+modelo disponible. Las 19 pruebas y la prueba empaquetada de interfaz también pasan.
