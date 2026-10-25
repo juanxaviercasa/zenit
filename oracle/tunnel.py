@@ -24,8 +24,11 @@ async def main():
         async with httpx.AsyncClient(timeout=20, follow_redirects=False) as client:
             while True:
                 try:
+                    health = await client.get('http://127.0.0.1:8788/health', headers={'Authorization':'Bearer '+key})
+                    health.raise_for_status()
+                    busy = health.json().get('activeTasks',0) > 0
                     response = await client.post(app+'/api/internal/agents/heartbeat',
-                        headers={'Authorization': 'Bearer '+key}, json={'origin': origin})
+                        headers={'Authorization': 'Bearer '+key}, json={'origin': origin,'busy':busy})
                     print('Oracle registration HTTP', response.status_code, flush=True)
                 except httpx.HTTPError:
                     print('Oracle registration temporarily unavailable', flush=True)

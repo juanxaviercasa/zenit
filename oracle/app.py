@@ -117,7 +117,8 @@ async def health():
     versions = await asyncio.to_thread(installed_versions)
     return {'status': 'ok', 'versions': versions, 'modelConfigured': bool(os.environ.get('JARVIS_LLM_BASE_URL')),
             'voiceEnabled': os.environ.get('VOICE_ENABLED') == '1',
-            'codingEnabled': os.environ.get('CODING_ENABLED') == '1'}
+            'codingEnabled': os.environ.get('CODING_ENABLED') == '1',
+            'activeTasks': sum(not task.done() for task in ACTIVE.values())}
 
 
 @lru_cache(maxsize=1)
@@ -137,6 +138,10 @@ def installed_versions():
         except (KeyError, OSError, subprocess.SubprocessError):
             versions[name] = None
     return versions
+
+
+def task_timeout_seconds(job):
+    return 1800 if job.get('kind') == 'coding' and job.get('model') == 'qwen-coder-eval-27b:latest' else 900
 
 
 @app.get('/v1/tasks')
@@ -392,7 +397,7 @@ async def run(job):
             process.stdin.write(json.dumps(job).encode())
             await process.stdin.drain()
             process.stdin.close()
-            async with asyncio.timeout(900):
+            async with asyncio.timeout(task_timeout_seconds(job)):
                 while line := await process.stdout.readline():
                     try:
                         event = json.loads(line)
@@ -422,7 +427,7 @@ async def run(job):
     except asyncio.CancelledError:
         job.update(status='cancelled', stage='Cancelada. Revisa las acciones ya realizadas.')
     except TimeoutError:
-        job.update(status='error', stage='La tarea superó 15 minutos y se detuvo.')
+        job.update(status='error', stage='La tarea superó '+str(task_timeout_seconds(job)//60)+' minutos y se detuvo.')
     except Exception as error:
         if log:
             log.write(('ControllerError: '+type(error).__name__+': '+str(error)[:500]+'\n').encode())

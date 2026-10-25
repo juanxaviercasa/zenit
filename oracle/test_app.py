@@ -126,5 +126,14 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(archive.namelist(), ['main.py'])
 
 
+    async def test_heavy_coding_budget_and_health_activity(self):
+        self.assertEqual(self.module.task_timeout_seconds({'kind':'coding','model':'qwen-coder-eval-27b:latest'}),1800)
+        self.assertEqual(self.module.task_timeout_seconds({'kind':'coding','model':'qwen-coder:latest'}),900)
+        self.assertEqual(self.module.task_timeout_seconds({'kind':'browser','model':'qwen-coder-eval-27b:latest'}),900)
+        health=await self.client.get('/health')
+        self.assertEqual(health.status_code,200)
+        self.assertEqual(health.json()['activeTasks'],0)
+
+
 if __name__ == '__main__':
     unittest.main()

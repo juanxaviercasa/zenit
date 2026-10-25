@@ -153,7 +153,7 @@ async def execute(job):
         from openhands.tools.preset.default import get_default_agent
         from openhands.workspace import DockerWorkspace
         llm = LLM(usage_id='jarvis', model='openai/'+model, base_url=base, api_key=SecretStr(key),
-                  max_output_tokens=2048 if model == 'qwen-coder-eval-27b:latest' else 1024, max_input_tokens=16384 if model in ('qwen-coder-eval:latest','qwen-coder-eval-27b:latest') else None, num_retries=3 if model in ('qwen-coder-eval:latest','qwen-coder-eval-27b:latest') else 5, timeout=600 if model == 'qwen-coder-eval-27b:latest' else 120, retry_max_wait=30, retry_min_wait=10,
+                  max_output_tokens=4096 if model == 'qwen-coder-eval-27b:latest' else 1024, max_input_tokens=32768 if model == 'qwen-coder-eval-27b:latest' else 16384 if model == 'qwen-coder-eval:latest' else None, num_retries=3 if model in ('qwen-coder-eval:latest','qwen-coder-eval-27b:latest') else 5, timeout=600 if model == 'qwen-coder-eval-27b:latest' else 120, retry_max_wait=30, retry_min_wait=10,
                   caching_prompt=False)
         image = os.environ.get('OPENHANDS_IMAGE', 'ghcr.io/openhands/agent-server:1.58.1-python')
         emit('step', 'Creando un contenedor independiente para esta tarea')
@@ -163,7 +163,10 @@ async def execute(job):
         # Narrow to 0770 immediately after startup, before any model action.
         os.environ['SESSION_API_KEY'] = secrets.token_hex(32)
         arch = 'linux/arm64' if platform.machine().lower() in ('aarch64', 'arm64') else 'linux/amd64'
-        with DockerWorkspace(server_image=image, platform=arch, volumes=[str(project)+':/workspace']) as workspace:
+        os.environ['OH_CONVERSATIONS_PATH'] = '/tmp/jarvis-conversations'
+        os.environ['OH_ENABLE_VSCODE'] = 'false'
+        forwarded = [*DockerWorkspace.model_fields['forward_env'].get_default(call_default_factory=True), 'OH_CONVERSATIONS_PATH', 'OH_ENABLE_VSCODE']
+        with DockerWorkspace(server_image=image, platform=arch, volumes=[str(project)+':/workspace'], forward_env=forwarded) as workspace:
             prepare_workspace_permissions(workspace)
             def event_callback(event):
                 emit('step', 'Programación · ' + type(event).__name__)
@@ -171,17 +174,19 @@ async def execute(job):
             if model in ('qwen-coder-eval:latest','qwen-coder-eval-27b:latest'):
                 # Condense before history plus tool schemas exhausts the actual GGUF context.
                 agent = agent.model_copy(update={'condenser': agent.condenser.model_copy(update={
-                    'max_tokens': 8000,
+                    'max_tokens': 20000 if model == 'qwen-coder-eval-27b:latest' else 8000,
                     'llm': llm.model_copy(update={'usage_id':'condenser','max_output_tokens':512})})})
             # The generic preset prompt plus tool schemas exceeds the small local
             # model's context. Keep its tools and condenser, with a compact brief.
             agent = agent.model_copy(update={'tools': [tool for tool in agent.tools if tool.name == 'terminal'] if model in ('qwen-coder-eval:latest','qwen-coder-eval-27b:latest') else agent.tools, 'system_prompt': (
                 'You are JARVIS, a coding assistant in an isolated Linux container. '
+                'Use concise code and table-driven tests. Track completed and remaining steps; do not repeatedly reread unchanged files. '
                 'Complete the user objective using the provided tools. Work only in /workspace. '
                 'Inspect relevant files before editing. Preserve existing work. Do not access '
                 'host files, secrets or external systems, install dependencies, or perform '
                 'destructive operations unless the user explicitly authorized that action. '
                 'Use the terminal tool to actually create or change files. Keep each command small; write one file per tool call. '
+                'Split long files into small append operations; avoid oversized terminal commands. '
                 'Call tools with their exact declared names and JSON argument schemas. '
                 'Test contract boundaries, malformed inputs and non-mutation, including requirements missing from supplied tests. '
                 'Run the relevant tests and read their output. Do not claim success without '
@@ -191,6 +196,7 @@ async def execute(job):
             conversation = Conversation(agent=agent,
                                         workspace=workspace, callbacks=[event_callback],
                                         max_iteration_per_run=30)
+            conversation.set_title(('JARVIS '+job['prompt'].splitlines()[0])[:50])
             conversation.send_message(job['prompt'])
             try:
                 conversation.run()
