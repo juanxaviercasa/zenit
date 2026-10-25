@@ -46,3 +46,6 @@ await copyFile('local-kali-ui.js','public/local-kali-ui.js');
 
 execFileSync(process.execPath,['--check','creative-direction.js'],{stdio:'inherit'});
 await copyFile('creative-direction.js','public/creative-direction.js');
+
+execFileSync(process.execPath,['--check','composer-draft.js'],{stdio:'inherit'});
+await copyFile('composer-draft.js','public/composer-draft.js');

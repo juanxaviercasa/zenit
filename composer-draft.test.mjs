@@ -1,0 +1,7 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {DraftStore} from './composer-draft.js';
+function fixture(){const entries=new Map();const storage={getItem:k=>entries.get(k)||null,setItem:(k,v)=>entries.set(k,v),removeItem:k=>entries.delete(k)};return {storage,entries};}
+test('drafts recover separately by specialist and clear after submission',()=>{const {storage}=fixture(),a=new DraftStore(storage,()=>1000);a.write('image','Escena uno');a.write('coding','Crear una app');assert.equal(new DraftStore(storage,()=>1100).read('image'),'Escena uno');assert.equal(a.read('coding'),'Crear una app');a.write('image','');assert.equal(a.read('image'),'');assert.equal(a.read('coding'),'Crear una app');});
+test('expired, corrupt, future and oversized drafts are not recovered',()=>{const {storage,entries}=fixture(),a=new DraftStore(storage,()=>8*86400000);for(const item of [{text:'old',at:1},{text:[],at:8*86400000},{text:'future',at:9*86400000}]){entries.set(a.key('chat'),JSON.stringify(item));assert.equal(a.read('chat'),'');}entries.set(a.key('chat'),'{bad');assert.equal(a.read('chat'),'');assert.throws(()=>a.write('chat','x'.repeat(10001)));assert.throws(()=>a.write('../other','x'));});
+test('storage failure is surfaced to caller without deleting another profile',()=>{const a=new DraftStore({setItem(){throw Error('quota')},getItem(){throw Error('denied')},removeItem(){throw Error('denied')}});assert.equal(a.read('chat'),'');assert.throws(()=>a.write('chat','unsaved'),/quota/);});
