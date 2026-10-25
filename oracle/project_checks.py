@@ -13,9 +13,11 @@ NAME = 'JARVIS_CHECKS.json'
 def load_plan(project):
     root = Path(project).resolve()
     file = root / NAME
+    if file.is_symlink():
+        raise ValueError('Plan de comprobaciones inválido')
     if not file.exists():
         return None
-    if file.is_symlink() or file.stat().st_size > 16384:
+    if file.stat().st_size > 16384:
         raise ValueError('Plan de comprobaciones inválido')
     value = json.loads(file.read_text())
     commands = value.get('commands') if isinstance(value, dict) else None
@@ -40,12 +42,19 @@ def load_plan(project):
     return {'commands': commands, 'hashes': hashes}
 
 
-def verify(workspace, project, plan):
+def integrity_error(project, plan):
     root = Path(project).resolve()
     for name, expected in plan['hashes'].items():
         file = root / name
         if file.is_symlink() or not file.resolve().is_relative_to(root) or not file.is_file() or file.stat().st_size > 1048576 or hashlib.sha256(file.read_bytes()).hexdigest() != expected:
-            return {'passed': False, 'integrityError': name, 'checks': []}
+            return name
+    return None
+
+
+def verify(workspace, project, plan):
+    changed = integrity_error(project, plan)
+    if changed:
+        return {'passed': False, 'integrityError': changed, 'checks': []}
     container = getattr(workspace, '_container_id', '')
     if not isinstance(container, str) or not re.fullmatch(r'[0-9a-f]{12,64}', container):
         raise ValueError('Contenedor inválido para comprobaciones')
@@ -66,6 +75,9 @@ def verify(workspace, project, plan):
             output = log.read().decode('utf-8', errors='replace')
         checks.append({'argv': argv, 'exitCode': code, 'seconds': round(time.monotonic()-start, 2),
                        'output': output, 'truncated': size > 12000})
+    changed = integrity_error(project, plan)
+    if changed:
+        return {'passed': False, 'integrityError': changed, 'checks': checks}
     return {'passed': all(check['exitCode'] == 0 for check in checks), 'checks': checks}
 
 

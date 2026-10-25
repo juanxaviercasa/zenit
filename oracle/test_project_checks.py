@@ -59,6 +59,14 @@ class ChecksTests(unittest.TestCase):
                 result=run_verified(c,self.ws,self.root,self.plan(),emit)
             self.assertEqual(c.run.call_count,2); c.send_message.assert_called_once(); self.assertEqual(result['passed'],second)
 
+    def test_rejects_changes_during_test_execution(self):
+        plan=self.plan()
+        def fake(*args, **kw):
+            (self.root/'test.mjs').write_text('changed while testing')
+            return Mock(returncode=0)
+        with patch('project_checks.subprocess.run',side_effect=fake): report=verify(self.ws,self.root,plan)
+        self.assertFalse(report['passed']); self.assertEqual(report['integrityError'],'test.mjs')
+
     def test_modified_test_is_not_sent_back_for_repair(self):
         c=Mock()
         with patch('project_checks.verify',return_value={'passed':False,'integrityError':'test.mjs','checks':[]}):
