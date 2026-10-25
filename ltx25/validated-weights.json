@@ -1,0 +1,40 @@
+{
+  "sourceDataset": "selenagomezrealai/ltx-2-5-gguf-q4-complete-stack",
+  "sourceVersion": 1,
+  "files": [
+    {
+      "name": "LTX-2.5-Distilled-Q4_K_M.gguf",
+      "bytes": 15687639488,
+      "sha256": "0f51eb0d82b19bddbfb3b0371a65217844ea03750f27dd733528f22152e0e0d0"
+    },
+    {
+      "name": "ltx-2.5-video-vae-conv-bf16.safetensors",
+      "bytes": 1452269922,
+      "sha256": "685b06ee3d9b2039647698fc4ea33175112462fc374e2777312c907897dfce8d"
+    },
+    {
+      "name": "ltx-2.5-audio-vae-bf16.safetensors",
+      "bytes": 364866540,
+      "sha256": "c52733d37f6a7fb7949c3dc0fb468c6cb2169e4d836983a73babb9f0d54837a5"
+    },
+    {
+      "name": "ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors",
+      "bytes": 995778752,
+      "sha256": "eb5a71fe4068ee87ccdb1c3aa635e547ca76bd2d30ae20ae889f2c325c0677e8"
+    },
+    {
+      "name": "gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors",
+      "bytes": 15372969374,
+      "sha256": "6ce688a0aa98a5fa36a9f1e6c3f42152a498cc2b53ee8c15674c64244f91487f"
+    }
+  ],
+  "inferenceValidatedOn": "Kaggle Tesla T4",
+  "inferenceSeconds": 262.88,
+  "video": {
+    "width": 640,
+    "height": 384,
+    "fps": 24,
+    "frames": 97,
+    "audioSampleRate": 48000
+  }
+}
