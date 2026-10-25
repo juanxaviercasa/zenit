@@ -17,7 +17,7 @@ Navegador → Cloudflare Worker → controlador Durable Object → API Kaggle
 
 [Descargar versión de prueba 0.2.2](https://github.com/juanxaviercasa/jarvis/releases/tag/v0.2.2). Incluye instalador y SHA256SUMS.txt. También se encuentra desde Ayuda → Descargar JARVIS Desktop en la web.
 
-Trabaja con una carpeta local, autoguardado, versiones anteriores, propuestas de IA con habilidades y vista previa HTML/Vite. La sesión de Desktop es independiente de la del navegador. El código y las ejecuciones mantienen sus autorizaciones específicas. Se verificaron 19 pruebas, el paquete instalado, instancia única y propuestas simuladas con actualización de vista previa. La inferencia real de Desktop y el micrófono físico siguen pendientes de validación.
+Trabaja con una carpeta local, autoguardado, versiones anteriores, propuestas de IA con habilidades y vista previa HTML/Vite. La sesión de Desktop es independiente de la del navegador. El código y las ejecuciones mantienen sus autorizaciones específicas. Se verificaron 19 pruebas, el paquete instalado, instancia única y propuestas simuladas con actualización de vista previa. Desktop 0.2.3 también superó una prueba real con su sesión Electron: propuesta del modelo de Kaggle, revisión previa, guardado local, recuperación de la versión anterior, vista previa HTTP y persistencia al reabrir. El micrófono físico sigue pendiente de validación.
 
 ## Desplegar desde este repositorio
 
