@@ -24,8 +24,7 @@ tasks = set()
 lock = asyncio.Lock()
 app = FastAPI()
 VIDEO_PRESETS = {
-    'draft': {'width': 320, 'height': 192, 'frames': 9, 'steps': 8},
-    'standard': {'width': 640, 'height': 384, 'frames': 49, 'steps': 50},
+    'standard': {'width': 1280, 'height': 704, 'frames': 49, 'steps': 20},
 }
 
 
@@ -156,202 +155,6 @@ def update_flux_progress(job):
         pass
 
 
-def generate_video(job):
-    settings = VIDEO_PRESETS[job.get('preset', 'standard')]
-    checkpoint = find_file('Wan2.2_VAE.pth').parent
-    target = ROOT / ('jarvis-' + job['id'] + '.mp4')
-    launch = "import sys,faulthandler; faulthandler.dump_traceback_later(120, repeat=True); sys.path.insert(0, '/kaggle/working'); from media_engine import configure_wan; configure_wan(); import runpy; runpy.run_path('generate.py', run_name='__main__')"
-    args = [sys.executable, '-c', launch, '--task', 'ti2v-5B', '--size', str(settings['width'])+'*'+str(settings['height']),
-            '--ckpt_dir', str(checkpoint), '--offload_model', 'True', '--convert_model_dtype',
-            '--t5_cpu', '--frame_num', str(settings['frames']), '--sample_steps', str(settings['steps']),
-            '--base_seed', str(job['seed']), '--prompt', job['prompt'], '--save_file', str(target)]
-    with open(ROOT / 'video-generation.log', 'w') as log:
-        job['stage'] = 'Cargando Wan y preparando la descripción'
-        process = subprocess.Popen(args, cwd=ROOT / 'Wan2.2', stdout=log, stderr=subprocess.STDOUT)
-        try:
-            deadline = time.monotonic() + 1500
-            while process.poll() is None and time.monotonic() < deadline:
-                update_video_progress(job)
-                time.sleep(2)
-            if process.poll() is None:
-                raise TimeoutError()
-            code = process.returncode
-        except TimeoutError:
-            process.kill()
-            process.wait()
-            raise RuntimeError('El video superó el límite de 25 minutos.')
-    if code or not target.is_file():
-        raise RuntimeError('Wan no pudo generar en esta T4. Consulta video-generation.log; puede faltar memoria.')
-    return target
-
-
-def update_video_progress(job):
-    try:
-        path = ROOT / 'video-generation.log'
-        with path.open('rb') as source:
-            source.seek(max(0, path.stat().st_size - 12000))
-            tail = source.read(12000).decode('utf8', errors='replace')
-        steps = re.findall(r'(\d+)%[^\r\n]*?(\d+)/(\d+)\s*\[', tail)
-        parts = re.findall(r'JARVIS cargando checkpoint: parte (\d+)/(\d+)', tail)
-        if steps:
-            percent, step, total = map(int, steps[-1])
-            if total == 3:
-                job.pop('progress', None)
-                job['stage'] = f'Cargando los pesos de Wan: parte {step} de {total}'
-            else:
-                job.update(progress=min(99, percent), stage=f'Video: paso {step} de {total}')
-        elif parts:
-            part, total = parts[-1]
-            job['stage'] = f'Cargando los pesos de Wan: parte {part} de {total}'
-        elif 'JARVIS lectura codificador:' in tail:
-            counters = re.findall(r'JARVIS lectura codificador: (\d+)/(\d+) bytes', tail)
-            done, total = map(int, counters[-1])
-            job['stage'] = f'Preparando codificador: {done//1024**2}/{total//1024**2} MB leídos'
-        elif 'Creating WanModel' in tail:
-            job['stage'] = 'Cargando los pesos de Wan'
-        elif 'Generating video' in tail:
-            job['stage'] = 'Preparando los fotogramas'
-    except OSError:
-        pass
-
-
-def t4_attention(q, k, v, q_lens=None, k_lens=None, dropout_p=0.,
-                 softmax_scale=None, q_scale=None, causal=False,
-                 window_size=(-1, -1), **unused):
-    """Exact SDPA attention in bounded query blocks; no FlashAttention dependency."""
-    import torch
-    import torch.nn.functional as functional
-    if window_size != (-1, -1) or causal:
-        raise ValueError('Este adaptador Wan acepta únicamente atención global no causal')
-    out_dtype = q.dtype
-    dtype = torch.float16 if q.device.type == 'cuda' else torch.float32
-    query = q.to(dtype).transpose(1, 2)
-    key = k.to(dtype).transpose(1, 2)
-    value = v.to(dtype).transpose(1, 2)
-    if q_scale is not None:
-        query = query * q_scale
-    mask = None
-    if k_lens is not None:
-        mask = torch.arange(k.shape[1], device=k.device)[None, :] < k_lens.to(k.device)[:, None]
-        mask = mask[:, None, None, :]
-    output = torch.empty((q.shape[0], q.shape[2], q.shape[1], v.shape[-1]), device=q.device, dtype=dtype)
-    for start in range(0, q.shape[1], 128):
-        output[:, :, start:start+128] = functional.scaled_dot_product_attention(
-            query[:, :, start:start+128], key, value, attn_mask=mask,
-            dropout_p=dropout_p, is_causal=False, scale=softmax_scale)
-    output = output.transpose(1, 2)
-    if q_lens is not None:
-        valid = torch.arange(q.shape[1], device=q.device)[None, :] < q_lens.to(q.device)[:, None]
-        output = output * valid[:, :, None, None]
-    return output.to(out_dtype)
-
-
-def configure_wan():
-    import torch
-    import types
-    # Installed FlashAttention wheels can target newer GPUs than Kaggle's T4.
-    sys.modules['flash_attn'] = None
-    sys.modules['flash_attn_interface'] = None
-    sys.path.insert(0, str(ROOT / 'Wan2.2'))
-    # Upstream's package initializer imports unrelated speech/avatar modes and
-    # their optional video readers. Load only the selected TI2V implementation.
-    package = types.ModuleType('wan')
-    package.__path__ = [str(ROOT / 'Wan2.2/wan')]
-    sys.modules['wan'] = package
-    from wan.textimage2video import WanTI2V
-    package.WanTI2V = WanTI2V
-    import wan.modules.model as model_module
-    import wan.modules.t5 as t5_module
-    from wan.configs import WAN_CONFIGS, SIZE_CONFIGS, SUPPORTED_SIZES, MAX_AREA_CONFIGS
-    model_module.flash_attention = t4_attention
-    torch.set_num_threads(4)
-    WAN_CONFIGS['ti2v-5B'].param_dtype = torch.float16
-    if torch.cuda.device_count() >= 2:
-        def load_t5(self, text_len, dtype=None, device=None, checkpoint_path=None, tokenizer_path=None, shard_fn=None):
-            from accelerate import init_empty_weights
-            from wan.modules.tokenizers import HuggingfaceTokenizer
-            self.text_len, self.dtype = text_len, torch.float16
-            self.device = torch.device('cuda:1')
-            self.checkpoint_path, self.tokenizer_path = checkpoint_path, tokenizer_path
-            print('JARVIS cargando codificador en la segunda T4.', flush=True)
-            checkpoint_path = stage_video_checkpoint(checkpoint_path)
-            print('JARVIS creando estructura del codificador en meta.', flush=True)
-            with init_empty_weights():
-                model = t5_module.umt5_xxl(encoder_only=True, return_tokenizer=False, dtype=torch.float16, device='meta').eval().requires_grad_(False)
-            print('JARVIS leyendo índice local del codificador.', flush=True)
-            weights = torch.load(checkpoint_path, map_location='cpu', mmap=True, weights_only=True)
-            converted = {}
-            for number, (key, value) in enumerate(weights.items()):
-                converted[key] = value.to(device=self.device, dtype=torch.float16)
-                if number % 100 == 0:
-                    print(f'JARVIS codificador: {number+1}/{len(weights)} tensores', flush=True)
-            model.load_state_dict(converted, assign=True)
-            self.model = model
-            self.tokenizer = HuggingfaceTokenizer(name=tokenizer_path, seq_len=text_len, clean='whitespace')
-            print('JARVIS codificador listo en la segunda T4.', flush=True)
-        original_encode = t5_module.T5EncoderModel.__call__
-        def encode_t5(self, texts, device):
-            print('JARVIS codificando descripción en GPU.', flush=True)
-            with torch.no_grad():
-                result = original_encode(self, texts, self.device)
-            if not all(torch.isfinite(item).all() for item in result):
-                raise RuntimeError('El codificador de Wan produjo valores no finitos en FP16')
-            return [item.to(device) for item in result]
-        t5_module.T5EncoderModel.__init__ = load_t5
-        t5_module.T5EncoderModel.__call__ = encode_t5
-    SIZE_CONFIGS['640*384'] = (640, 384)
-    MAX_AREA_CONFIGS['640*384'] = 640 * 384
-    SUPPORTED_SIZES['ti2v-5B'] = (*SUPPORTED_SIZES['ti2v-5B'], '640*384')
-    SIZE_CONFIGS['320*192'] = (320, 192)
-    MAX_AREA_CONFIGS['320*192'] = 320 * 192
-    SUPPORTED_SIZES['ti2v-5B'] = (*SUPPORTED_SIZES['ti2v-5B'], '320*192')
-    def load_model(cls, *args, **kwargs):
-        from accelerate import init_empty_weights
-        from safetensors import safe_open
-        checkpoint = Path(args[0])
-        config = cls.load_config(str(checkpoint))
-        with init_empty_weights():
-            model = cls.from_config(config)
-        files = sorted(checkpoint.glob('diffusion_pytorch_model-*.safetensors'))
-        if not files:
-            raise RuntimeError('No se encontraron las partes del checkpoint Wan')
-        # Diffusers' general loader stalls converting the mmap-backed BF16
-        # checkpoint on this image. Convert bounded tensors on GPU explicitly.
-        for index, path in enumerate(files):
-            print(f'JARVIS cargando checkpoint: parte {index+1}/{len(files)}', flush=True)
-            with safe_open(str(path), framework='pt', device='cuda:0') as source:
-                state = {}
-                keys = list(source.keys())
-                for number, key in enumerate(keys):
-                    weight = source.get_tensor(key)
-                    state[key] = weight.to(torch.float16).cpu() if weight.is_floating_point() else weight.cpu()
-                    if number % 100 == 0:
-                        print(f'JARVIS tensores: {number+1}/{len(keys)}', flush=True)
-                model.load_state_dict(state, strict=False, assign=True)
-            del state
-        if any(parameter.is_meta for parameter in model.parameters()):
-            raise RuntimeError('El checkpoint Wan no contiene todos los pesos del modelo')
-        torch.cuda.empty_cache()
-        print('JARVIS checkpoint Wan cargado en FP16.', flush=True)
-        return model
-    model_module.WanModel.from_pretrained = classmethod(load_model)
-    original_forward = model_module.WanModel.forward
-    def finite_forward(self, *args, **kwargs):
-        output = original_forward(self, *args, **kwargs)
-        if not all(torch.isfinite(tensor).all() for tensor in output):
-            raise RuntimeError('Wan produjo valores no finitos; la precisión actual no es válida en esta GPU')
-        return output
-    model_module.WanModel.forward = finite_forward
-
-    # Verify chunk boundaries and padding before loading the large checkpoints.
-    q, k, v = [torch.randn(2, n, 2, 16) for n in (260, 11, 11)]
-    lengths = torch.tensor([11, 7])
-    mask = (torch.arange(11)[None, :] < lengths[:, None])[:, None, None, :]
-    expected = torch.nn.functional.scaled_dot_product_attention(q.transpose(1, 2), k.transpose(1, 2), v.transpose(1, 2), attn_mask=mask).transpose(1, 2)
-    torch.testing.assert_close(t4_attention(q, k, v, k_lens=lengths), expected, rtol=1e-4, atol=1e-5)
-    print('JARVIS Wan: atención por bloques comprobada; FP16 y 640x384 preparados.', flush=True)
-
-
 async def run_job(job):
     async with lock:
         job['status'] = 'running'
@@ -369,7 +172,7 @@ def public_job(job):
 
 @app.get('/health')
 def health():
-    if PROFILE == 'image':
+    if PROFILE in ('image', 'video'):
         try:
             requests.get(COMFY + '/system_stats', timeout=10).raise_for_status()
         except requests.RequestException:
@@ -499,21 +302,96 @@ def prepare(command, processes, check_stop, report=None):
             except requests.RequestException:
                 time.sleep(2)
         raise RuntimeError('ComfyUI no respondió durante el arranque')
-    report('Video: obteniendo componentes de Wan (etapa 1 de 3)')
-    wan = ROOT / 'Wan2.2'
-    find_file('Wan2.2_VAE.pth')
-    command(['git', 'clone', 'https://github.com/Wan-Video/Wan2.2.git', str(wan)])
-    command(['git', '-C', str(wan), 'checkout', '1ea34ff48f87168174e12956e200b1d908b1c5ff'])
-    # FlashAttention is optional; the native PyTorch attention path works on T4.
-    requirements = (wan / 'requirements.txt').read_text().splitlines()
-    filtered = ROOT / 'wan-requirements.txt'
-    requirements = [line for line in requirements if not line.strip().startswith('flash_attn')]
-    # Kaggle's current Python 3.13 image cannot install NumPy 1.x wheels.
-    if sys.version_info >= (3, 13):
-        requirements = ['numpy>=2.1' if line.strip().startswith('numpy') else line for line in requirements]
-    filtered.write_text('\n'.join(requirements))
-    report('Video: instalando dependencias (etapa 2 de 3)')
-    command([sys.executable, '-m', 'pip', 'install', '-q', '-r', str(filtered)], timeout=900)
-    report('Video: comprobando el adaptador de Wan (etapa 3 de 3)')
-    command([sys.executable, '-c', "import sys; sys.path.insert(0, '/kaggle/working'); from media_engine import configure_wan; configure_wan()"], timeout=180)
-    return ['wan22-ti2v-5b']
+    return prepare_wan_reference(command, processes, check_stop, report)
+
+# API graph transcribed from Comfy-Org/workflow_templates at
+# 67984637eefcd4825dcf5c134e39034785be1682/templates/video_wan2_2_5B_ti2v.json.
+# Only the prompt, seed, output prefix and documented length control vary.
+def wan_reference_workflow(prompt, seed, frames=49):
+    def n(kind, **inputs): return {'class_type': kind, 'inputs': inputs}
+    return {
+        '37': n('UNETLoader', unet_name='wan2.2_ti2v_5B_fp16.safetensors', weight_dtype='default'),
+        '38': n('CLIPLoader', clip_name='umt5_xxl_fp8_e4m3fn_scaled.safetensors', type='wan', device='default'),
+        '39': n('VAELoader', vae_name='wan2.2_vae.safetensors'),
+        '6': n('CLIPTextEncode', clip=['38', 0], text=prompt),
+        '7': n('CLIPTextEncode', clip=['38', 0], text='色调艳丽，过曝，静态，细节模糊不清，字幕，风格，作品，画作，画面，静止，整体发灰，最差质量，低质量，JPEG压缩残留，丑陋的，残缺的，多余的手指，画得不好的手部，画得不好的脸部，畸形的，毁容的，形态畸形的肢体，手指融合，静止不动的画面，杂乱的背景，三条腿，背景人很多，倒着走'),
+        '48': n('ModelSamplingSD3', model=['37', 0], shift=8.0),
+        '55': n('Wan22ImageToVideoLatent', vae=['39', 0], width=1280, height=704, length=frames, batch_size=1),
+        '3': n('KSampler', model=['48', 0], positive=['6', 0], negative=['7', 0], latent_image=['55', 0], seed=seed, steps=20, cfg=5.0, sampler_name='uni_pc', scheduler='simple', denoise=1.0),
+        '8': n('VAEDecode', samples=['3', 0], vae=['39', 0]),
+        '57': n('CreateVideo', images=['8', 0], fps=24.0),
+        '58': n('SaveVideo', video=['57', 0], filename_prefix='video/jarvis', format='auto', codec='auto'),
+    }
+
+
+def prepare_wan_reference(command, processes, check_stop, report):
+    comfy = ROOT/'ComfyUI'
+    command(['git', 'clone', 'https://github.com/Comfy-Org/ComfyUI.git', str(comfy)])
+    command(['git', '-C', str(comfy), 'checkout', '7cebca52227c63b4180ceed448cbd7ad22903b6d'])
+    report('Video: instalando ComfyUI nativo, sin parches de Wan')
+    command([sys.executable, '-m', 'pip', 'install', '-q', '-r', str(comfy/'requirements.txt')], timeout=900)
+    models = [
+        ('diffusion_models','wan2.2_ti2v_5B_fp16.safetensors',9999658848,'456f901338bd9eadbded3828b819109a9b68e8a525ca5cf8d0049a69fcfeca1e'),
+        ('text_encoders','umt5_xxl_fp8_e4m3fn_scaled.safetensors',6735906897,'c3355d30191f1f066b26d93fba017ae9809dce6c627dda5f6a66eaa651204f68'),
+        ('vae','wan2.2_vae.safetensors',1409400960,'e40321bd36b9709991dae2530eb4ac303dd168276980d3e9bc4b6e2b75fed156'),
+    ]
+    cache = Path('/kaggle/temp/jarvis-wan-reference');cache.mkdir(parents=True, exist_ok=True)
+    if shutil.disk_usage(cache).free < sum(item[2] for item in models)+1024**3:
+        raise RuntimeError('Falta espacio para los pesos de referencia Wan')
+    import hashlib
+    for index,(folder,name,size,digest) in enumerate(models):
+        check_stop();report(f'Video: descargando componente oficial {index+1}/3')
+        target=cache/name
+        url='https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/ee6f4a40737a995bf5818954cfce6d59443b0f04/split_files/'+folder+'/'+name
+        command(['curl','-fL','--retry','2','--connect-timeout','30',url,'-o',str(target)],timeout=900)
+        if target.stat().st_size != size: raise RuntimeError('Tamaño incorrecto del componente oficial Wan')
+        hasher=hashlib.sha256()
+        with target.open('rb') as stream:
+            while chunk:=stream.read(16*1024**2):check_stop();hasher.update(chunk)
+        if hasher.hexdigest()!=digest:raise RuntimeError('SHA256 incorrecto del componente oficial Wan')
+        destination=comfy/'models'/folder/name;destination.parent.mkdir(parents=True,exist_ok=True);destination.symlink_to(target)
+        print(f'JARVIS componente oficial Wan verificado: {index+1}/3',flush=True)
+    report('Video: iniciando flujo nativo ComfyUI con descarga de memoria a RAM')
+    os.environ['OMP_NUM_THREADS']='4';os.environ['MKL_NUM_THREADS']='4'
+    log=open(ROOT/'comfy.log','w')
+    launch="import runpy; runpy.run_path('main.py',run_name='__main__')"
+    processes.append(subprocess.Popen([sys.executable,'-c',launch,'--listen','127.0.0.1','--port','8188','--lowvram','--disable-auto-launch','--preview-method','none'],cwd=comfy,stdout=log,stderr=subprocess.STDOUT,start_new_session=True))
+    for _ in range(180):
+        check_stop()
+        if processes[-1].poll() is not None:
+            print((ROOT/'comfy.log').read_text(errors='replace')[-6000:],flush=True)
+            raise RuntimeError('ComfyUI Wan terminó antes de iniciar')
+        try:
+            r=requests.get(COMFY+'/object_info',timeout=5);r.raise_for_status();info=r.json()
+            required={n['class_type'] for n in wan_reference_workflow('test',1).values()}
+            if not required.issubset(info):raise RuntimeError('Faltan nodos oficiales Wan: '+', '.join(required-set(info)))
+            return ['wan22-ti2v-5b-comfy-reference']
+        except requests.RequestException:time.sleep(2)
+    raise RuntimeError('ComfyUI Wan no respondió')
+
+
+def generate_video(job):
+    graph=wan_reference_workflow(job['prompt'],job['seed'],49)
+    job.update(width=1280,height=704,frames=49,steps=20,reference='Comfy-Org workflow 67984637',stage='Flujo oficial: cargando modelos y codificando texto')
+    job['_logOffset']=(ROOT/'comfy.log').stat().st_size
+    r=requests.post(COMFY+'/prompt',json={'prompt':graph},timeout=30);r.raise_for_status();submitted=r.json()
+    if submitted.get('node_errors') or not submitted.get('prompt_id'):
+        print('JARVIS nodos rechazados:',json.dumps(submitted.get('node_errors',{}))[:4000],flush=True)
+        raise RuntimeError('ComfyUI rechazó el flujo oficial Wan antes de generar')
+    prompt_id=submitted['prompt_id'];deadline=time.monotonic()+1500
+    while time.monotonic()<deadline:
+        update_flux_progress(job)
+        r=requests.get(COMFY+'/history/'+prompt_id,timeout=20);r.raise_for_status();record=r.json().get(prompt_id)
+        if record:
+            if record.get('status',{}).get('status_str')=='error':
+                kind=next((data.get('exception_type','') for event,data in record.get('status',{}).get('messages',[]) if event=='execution_error'),'')
+                raise RuntimeError('El flujo oficial Wan falló ('+kind[:80]+'). Consulta comfy.log')
+            output=record.get('outputs',{}).get('58',{})
+            for item in output.get('images',[])+output.get('videos',[]):
+                if str(item.get('filename','')).endswith('.mp4'):
+                    r=requests.get(COMFY+'/view',params={k:item[k] for k in ['filename','subfolder','type'] if k in item},timeout=90);r.raise_for_status()
+                    target=ROOT/('jarvis-'+job['id']+'.mp4');target.write_bytes(r.content);return target
+            if record.get('status',{}).get('completed'):raise RuntimeError('El flujo oficial terminó sin MP4')
+        time.sleep(2)
+    requests.post(COMFY+'/interrupt',timeout=10)
+    raise RuntimeError('El flujo oficial Wan superó 25 minutos')

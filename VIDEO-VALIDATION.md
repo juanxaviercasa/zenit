@@ -43,3 +43,24 @@ validada. Se separa este diagnóstico técnico del ensayo visual de 49 cuadros
 y 50 pasos (~2,04 s), todavía no probado. Se comprueban valores finitos en
 la salida del modelo; esto detecta corrupción numérica, pero no garantiza calidad
 semántica. No se ha resuelto aún la compatibilidad visual de Wan FP16 en T4.
+
+## Cambio a la referencia oficial ComfyUI
+
+Fuentes primarias revisadas:
+- https://github.com/Wan-Video/Wan2.2#run-text-image-to-video-generation
+- https://docs.comfy.org/tutorials/video/wan/wan2_2
+- https://github.com/Comfy-Org/workflow_templates/blob/67984637eefcd4825dcf5c134e39034785be1682/templates/video_wan2_2_5B_ti2v.json
+
+El flujo nativo de Wan recomienda al menos 24 GB en una GPU; dos T4 no forman una
+sola GPU de 32 GB. ComfyUI documenta offload para VRAM menor. Se reemplazó la ruta
+activa por ComfyUI nativo: pesos oficiales repaquetados FP16, codificador UMT5 FP8
+escalado, VAE oficial, precisión de carga por defecto, ModelSamplingSD3 shift 8,
+UniPC, scheduler simple, CFG 5, 20 pasos y 1280×704. El flujo de referencia está
+archivado en wan-reference-workflow.json y conserva su licencia. Solo se varían
+prompt, semilla, prefijo de salida y length (49 cuadros para ~2,04 segundos,
+frente a 121 cuadros del ejemplo). No se usa el parche de atención o T5 anterior.
+
+Los tres pesos se descargan del commit ee6f4a40737a995bf5818954cfce6d59443b0f04 de
+Comfy-Org/Wan_2.2_ComfyUI_Repackaged. Se verifican tamaño y SHA256 publicados por
+Hugging Face antes de iniciar el servidor. Quedan en /kaggle/temp, sin publicarse
+como resultados. El motor sigue EXPERIMENTAL hasta inspeccionar un MP4 coherente.
