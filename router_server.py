@@ -205,7 +205,7 @@ COMMAND_SCHEMA = {'type':'object','properties':{
     'argv':{'type':'array','items':{'type':'string'},'minItems':1,'maxItems':40},
     'cwd':{'type':'string','enum':['.']},
     'timeout':{'type':'integer','minimum':1,'maximum':30},
-    'question':{'type':'string','minLength':1,'maxLength':500}},
+    'question':{'type':'string','minLength':12,'maxLength':500,'pattern':r'.*\?$'}},
     'additionalProperties':False,
     'oneOf':[{'required':['argv','cwd','timeout']},{'required':['question']}]}
 
@@ -214,7 +214,7 @@ def validate_command_proposal(content, goal):
     value = json.loads(content)
     if not isinstance(value, dict):
         raise ValueError('La propuesta debe ser un objeto JSON')
-    if set(value) == {'question'} and isinstance(value['question'], str) and 0 < len(value['question'].strip()) <= 500:
+    if set(value) == {'question'} and isinstance(value['question'], str) and 12 <= len(value['question'].strip()) <= 500 and '?' in value['question']:
         return value
     if set(value) != {'argv','cwd','timeout'}:
         raise ValueError('Usa solo argv, cwd y timeout, o una pregunta')
@@ -229,7 +229,7 @@ def validate_command_proposal(content, goal):
     if any(a in {'cwd','timeout'} for a in argv[1:]):
         raise ValueError('cwd y timeout son campos separados de argv')
     # Narrow regression guard, not a general semantic verifier.
-    directory_query = any(q in goal.lower() for q in ('directorio actual','directorio de trabajo actual','current working directory'))
+    directory_query = bool(re.search(r'(consulta(?:r)?|muestra(?:r)?|imprime|indica|cu[aá]l es|dime).*directorio(?: de trabajo)? actual|(print|show|what is).*current working directory', goal, re.I)) and not re.search(r'archivos|ficheros|contenido|files|contents|list', goal, re.I)
     if directory_query and argv not in (['pwd'],['/bin/pwd'],['/usr/bin/pwd']):
         raise ValueError('Consultar el directorio actual requiere pwd sin argumentos')
     return value

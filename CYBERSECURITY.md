@@ -32,4 +32,6 @@ La consola envía `jarvis_task: local_command`; el router fuerza un esquema JSON
 
 Si la propuesta falla, permite una sola corrección con el error de validación. Si vuelve a fallar, devuelve un error sin crear trabajos. El router nunca ejecuta comandos. El conector conserva sus comprobaciones y el especialista experimental requiere envío manual. Las validaciones estructurales no garantizan que cualquier otro comando cumpla el objetivo del usuario.
 
-Pruebas de esta revisión: 11 casos Python (incluyen las regresiones observadas de ruta inventada, argumentos cwd, ls en lugar de pwd, reintento acotado y rechazo final). La conversación normal conserva su formato libre.
+Pruebas de esta revisión: 12 casos Python (incluyen las regresiones observadas de ruta inventada, argumentos cwd, ls en lugar de pwd, reintento acotado y rechazo final). La conversación normal conserva su formato libre.
+
+La prueba real de v30 detectó `question: pwd`, que no es una aclaración válida. Se añadió rechazo de aclaraciones demasiado cortas o sin signo de pregunta, también en el cliente; se conserva el carácter experimental. El refresco de estado de la consola ya no sobrescribe el resultado de una propuesta.

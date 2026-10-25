@@ -8,7 +8,7 @@ def response(value):
 
 class CommandProposalTest(unittest.TestCase):
     def test_rejects_real_observed_regressions_and_invalid_contracts(self):
-        cases=[{'argv':['pwd'],'cwd':'/home/user/lab','timeout':30},
+        cases=[{'question':'pwd'}, {'question':'uname -r'}, {'argv':['pwd'],'cwd':'/home/user/lab','timeout':30},
                {'argv':['ls','-la'],'cwd':'.','timeout':30},
                {'argv':['pwd','cwd','.'],'cwd':'.','timeout':30},
                {'argv':['bash','-c','pwd'],'cwd':'.','timeout':30},
@@ -22,6 +22,9 @@ class CommandProposalTest(unittest.TestCase):
     def test_accepts_direct_proposal_or_clarification(self):
         for value in [{'argv':['/bin/pwd'],'cwd':'.','timeout':30},{'question':'¿Cuál es el objetivo autorizado?'}]:
             self.assertEqual(router.validate_command_proposal(json.dumps(value),'Consulta el directorio actual'),value)
+    def test_listing_current_directory_is_not_misclassified_as_pwd(self):
+        value={'argv':['ls','-la'],'cwd':'.','timeout':30}
+        self.assertEqual(router.validate_command_proposal(json.dumps(value),'Muestra los archivos del directorio actual'),value)
     def test_repairs_once_with_structured_schema(self):
         invalid=json.dumps({'argv':['ls'],'cwd':'.','timeout':30})
         valid=json.dumps({'argv':['pwd'],'cwd':'.','timeout':30})
