@@ -263,7 +263,7 @@ export class KaggleEngine {
       try{
         const result=await this.kaggle('GetKernelSessionStatus',{userName,kernelSlug,...(s.version?{versionLabel:`v${s.version}`}:{})});
         if(s.phase!=='stopping'&&!s.lastSeen&&result.status==='QUEUED')s.message='Kaggle puso la sesión en cola; esperando recursos de ejecución.';
-        if(s.phase!=='stopping'&&!s.lastSeen&&result.status==='RUNNING')s.message='Kaggle inició el contenedor; preparando el motor y los modelos.';
+        if(s.phase!=='stopping'&&!s.lastSeen&&result.status==='RUNNING')s.message='Kaggle informa RUNNING; esperando el primer aviso del motor. Puede seguir preparando recursos y datasets.';
         if(['ERROR','COMPLETE','CANCEL_ACKNOWLEDGED','NEW_SCRIPT'].includes(result.status)){
           s.phase=result.status==='ERROR'?'error':'off';s.message=result.status==='ERROR'?'Kaggle terminó con error. Revisa el registro del script.':'La sesión de Kaggle terminó';
         }

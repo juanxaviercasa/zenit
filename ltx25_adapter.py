@@ -1,3 +1,4 @@
+# Workflow: Comfy-Org/workflow_templates @ 67984637, MIT (ltx25/WORKFLOW-LICENSE.txt).
 """LTX-2.5 adapter: fixed validated graph, owned datasets, SHA-256 preflight."""
 import copy
 import json
