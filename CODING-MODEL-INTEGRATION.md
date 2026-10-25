@@ -15,3 +15,13 @@ Para los perfiles experimentales 9B y 27B, OpenHands utiliza únicamente la herr
 La ejecución v35 seguía usando contexto 4096. El primer intento del preset completo produjo una solicitud de 4373 tokens, rechazada por Ollama. El intento con solo terminal creó stock.py y report.py, pero solicitudes posteriores alcanzaron exactamente el límite de 512 tokens y Ollama respondió HTTP 500; fue cancelado antes de completar sus pruebas. Se conservaron los archivos parciales. La revisión independiente también detectó que agrupaba importes usando solo el primer precio del SKU. Ninguno de esos intentos se considera validación completa.
 
 El perfil 27B posterior usa contexto 8192, salida máxima 1024, condensación temprana y un solo reintento de inferencia. La nueva prueba exige explícitamente sumar los importes de cada fila y devolver la estructura acordada. Los resultados se registran después de ejecutarla.
+
+OpenHands 1.58.1 rechaza por defecto contextos inferiores a 16384 tokens. Para los perfiles experimentales se activa ALLOW_SHORT_CONTEXT_WINDOWS únicamente en el proceso de esa tarea y se declara el presupuesto real al SDK. No se amplía ficticiamente el contexto del modelo ni se cambian permisos del dispositivo. Esta compatibilidad de contexto corto sigue siendo experimental y requiere validar cada clase de proyecto; no equivale a cumplir el contexto recomendado por OpenHands.
+
+## Validación completa: 25 de octubre de 2026
+
+La ejecución v36 cargó el 27B con contexto 8192 y 66/66 capas en dos T4. La instantánea de calentamiento registró 8277 y 8683 MiB usados, respectivamente; son valores puntuales. El agente creó stock.py, report.py y test_stock.py mediante siete acciones. Ejecutó python -m unittest -v con salida 0 y siete pruebas aprobadas. Los mismos archivos pasaron cuatro pruebas independientes de agrupación, importes por fila, orden, no mutación y TSV. Se observó condensación del historial y un error transitorio recuperado; no fue una ejecución sin errores.
+
+La tarea 118fc229-d22b-491a-84b9-9ada0748e634 terminó en review en 250,6 segundos. Se revisó el código generado y se verificaron los SHA-256 de los tres archivos contra la copia persistida en Oracle después de apagar Kaggle. GetKernelSessionStatus confirmó COMPLETE. No se enviaron trabajos nuevos al dispositivo Kali.
+
+El resultado valida este proyecto pequeño con 27B, no cualquier proyecto ni el agente 9B. Coder 14B continúa como valor automático. El 9B está integrado en el selector con estado experimental, sin esta validación completa de proyecto. Resultados estructurados: CODING-MODEL-INTEGRATION-RESULTS.json.

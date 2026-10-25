@@ -1,0 +1,71 @@
+{
+  "checkedAt": "2026-10-25",
+  "model": "27B comunitario Q4_K_M, upstream exact identity unverified",
+  "profile": "coding_eval_27b",
+  "kernel": {
+    "version": 36,
+    "status": "COMPLETE"
+  },
+  "checkpoint": {
+    "filename": "Qwen3.8-27B-Uncensored-Q4_K_M.gguf",
+    "bytes": 16810714528,
+    "alias": "qwen-coder-eval-27b",
+    "context": 8192,
+    "details": {
+      "parameter_size": "27.3B",
+      "quantization_level": "Q4_K_M",
+      "family": "qwen35"
+    },
+    "template": "automatic"
+  },
+  "runtime": {
+    "ollamaVersion": "0.40.11",
+    "models": [
+      {
+        "name": "qwen-coder-eval-27b:latest",
+        "size": 17517762311,
+        "size_vram": 17517762311,
+        "context_length": 8192
+      }
+    ],
+    "gpuSnapshot": [
+      "Tesla T4, 15360, 8277",
+      "Tesla T4, 15360, 8683"
+    ],
+    "gpuLayersOffloaded": "66/66"
+  },
+  "project": {
+    "id": "118fc229-d22b-491a-84b9-9ada0748e634",
+    "status": "review",
+    "durationMs": 250572,
+    "filesSha256": {
+      "stock.py": "4396ac660688689133f2aba95c37544b0d031850fcd59eed240c65d0ab49aaf3",
+      "report.py": "9883b344f2e60c2f6e88f551926bff6da9efa12469143f3821c1612388d35522",
+      "test_stock.py": "9ba553fac306f21aed73b381175b0dbb02c45fb01bf0068d6d646d4fcc35125b"
+    },
+    "agentActions": 7,
+    "agentUnitTestsPassed": 7,
+    "independentContractTestsPassed": 4,
+    "historyCondensationObserved": true,
+    "transientErrorEvents": 1,
+    "persistedAfterKaggleShutdown": true
+  },
+  "integration": {
+    "codingSelector": [
+      "Coder 14B stable",
+      "9B experimental",
+      "27B experimental"
+    ],
+    "automaticDefault": "Coder 14B",
+    "kaliUsesActiveModel": true,
+    "newKaliDeviceJobsSubmitted": 0,
+    "oracleService": "active",
+    "desktopIndicatorUpdated": true
+  },
+  "limits": [
+    "Small three-file Python project only; not a general autonomous coding certification",
+    "9B coding selector integrated; no full OpenHands project validation for 9B in this run",
+    "Compact experimental OpenHands mode explicitly permits shorter than its recommended 16k context",
+    "Kali command proposals were validated earlier; local device execution was not retested in this run"
+  ]
+}
