@@ -9,6 +9,7 @@ import secrets
 import re
 import ipaddress
 from urllib.parse import urlparse
+from project_checks import load_plan, run_verified
 import signal
 import subprocess
 import sys
@@ -159,6 +160,7 @@ async def execute(job):
         emit('step', 'Creando un contenedor independiente para esta tarea')
         project = Path(os.environ['JARVIS_DATA_DIR'])/'workspaces'/job['id']
         project.mkdir(parents=True, exist_ok=True)
+        checks_plan = load_plan(project)
         project.chmod(0o777)  # SDK enters before its health check; private parent blocks host users.
         # Narrow to 0770 immediately after startup, before any model action.
         os.environ['SESSION_API_KEY'] = secrets.token_hex(32)
@@ -199,10 +201,17 @@ async def execute(job):
             conversation.set_title(('JARVIS '+job['prompt'].splitlines()[0])[:50])
             conversation.send_message(job['prompt'])
             try:
-                conversation.run()
+                verification = run_verified(conversation, workspace, project, checks_plan, emit)
+                if verification is not None:
+                    (project/'JARVIS_CHECK_RESULTS.json').write_text(json.dumps(verification, ensure_ascii=False))
+                    if not verification['passed']:
+                        raise RuntimeError('Las comprobaciones del proyecto siguen fallando. Consulta JARVIS_CHECK_RESULTS.json; los archivos se conservaron.')
             finally:
                 collect_workspace_ownership(workspace)
-            emit('result', coding_result(conversation.state.events))
+            summary = coding_result(conversation.state.events)
+            if verification is not None:
+                summary += '\n\nComprobaciones ejecutadas por JARVIS: ' + str(len(verification['checks'])) + ', todas aprobadas. Esto no garantiza ausencia de otros defectos.'
+            emit('result', summary)
     else:
         from openai import AsyncOpenAI
         client = AsyncOpenAI(api_key=key, base_url=base, timeout=120)
