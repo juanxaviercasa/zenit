@@ -217,3 +217,16 @@ test('Kaggle execution status remains available when output logs are unavailable
  e.kaggle=async method=>{if(method==='ListKernelSessionOutput')throw Error('not published');return {status:'COMPLETE'}};
  const response=await e.fetch(new Request('https://jarvis.example.com/api/engine-diagnostics'));assert.equal(response.status,200);const value=await response.json();assert.equal(value.executionStatus,'COMPLETE');assert.equal(value.available,false);
 });
+
+test('LTX uses the primary account dedicated notebook and owned datasets',async()=>{
+ const {e,data}=engine();let launch;
+ e.env.KAGGLE_KERNEL_VIDEO_LTX='primary/jarvis-ltx25-audio-video';
+ e.env.KAGGLE_API_TOKEN_VIDEO='other-account-token';
+ e.kaggle=async(method,body)=>{launch=body;return {versionNumber:4}};
+ await e.start({profile:'video_ltx'});
+ assert.equal(launch.slug,'primary/jarvis-ltx25-audio-video');
+ assert.deepEqual(launch.datasetDataSources,['juanxaviercasa/ltx25-video-audio-core','juanxaviercasa/ltx25-gemma4-int8']);
+ assert.equal(data.get('session').pool,null);
+ assert.match(launch.text,/def prepare_ltx/);
+ assert.equal(launch.isPrivate,true);
+});

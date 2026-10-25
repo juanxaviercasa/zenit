@@ -8,4 +8,4 @@ El adaptador usa el mismo grafo de la prueba real de T4: 640 × 384, 97 cuadros 
 
 El MP4 conserva la pista de audio y utiliza la misma descarga autenticada y guardado en Drive. Los archivos de trabajo siguen siendo temporales hasta descargarlos o guardarlos en Drive.
 
-Validación previa del modelo: `ltx25/owned-datasets-validation.json` y `ltx25/README.md`. Pruebas locales: 62 Node y 9 Python. La inspección estructural no sustituye escuchar y valorar la sincronización del resultado.
+Validación previa del modelo: `ltx25/owned-datasets-validation.json` y `ltx25/README.md`. Pruebas locales: 63 Node y 9 Python. La inspección estructural no sustituye escuchar y valorar la sincronización del resultado.
