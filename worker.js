@@ -120,9 +120,13 @@ export class KaggleEngine {
       const cached=await this.ctx.storage.get('diagnostics');
       if(cached?.runId===session.runId&&Date.now()-cached.checkedAt<30000)return json(cached);
       const [userName,kernelSlug]=session.kernel.split('/');
-      try{const output=await this.kaggle('ListKernelSessionOutput',{userName,kernelSlug});
+      try{const [logResult,statusResult]=await Promise.allSettled([this.kaggle('ListKernelSessionOutput',{userName,kernelSlug}),this.kaggle('GetKernelSessionStatus',{userName,kernelSlug,...(session.version?{versionLabel:`v${session.version}`}:{})})]);
+        if(logResult.status==='rejected'&&statusResult.status==='rejected')throw Error('Kaggle unavailable');
+        const output=logResult.status==='fulfilled'?logResult.value:{};
         const diagnosticFile=await readEngineDiagnosticFile(output.files,session.profile).catch(()=>null);
-        const result={...summarizeEngineLog(diagnosticFile?.text||output.log,[session.key,...Object.entries(this.env).filter(([name,value])=>typeof value==='string'&&/TOKEN|SECRET|PASSWORD/.test(name)).map(([,value])=>value)]),source:diagnosticFile?.name||'latest-notebook-output',checkedAt:Date.now(),runId:session.runId};
+        const observed=statusResult.status==='fulfilled'?statusResult.value.status:null;
+        const executionStatus=['QUEUED','RUNNING','COMPLETE','ERROR','CANCEL_ACKNOWLEDGED','NEW_SCRIPT'].includes(observed)?observed:'UNKNOWN';
+        const result={...summarizeEngineLog(diagnosticFile?.text||output.log,[session.key,...Object.entries(this.env).filter(([name,value])=>typeof value==='string'&&/TOKEN|SECRET|PASSWORD/.test(name)).map(([,value])=>value)]),executionStatus,source:diagnosticFile?.name||'latest-notebook-output',checkedAt:Date.now(),runId:session.runId};
         await this.ctx.storage.put('diagnostics',result);return json(result);
       }catch{return json({detail:'Kaggle aún no permite leer el registro de esta ejecución. No se ha reiniciado el motor.'},503)}
     }

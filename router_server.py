@@ -177,6 +177,30 @@ def select_model(prompt, requested, names):
     return names[0]
 
 
+def textual_tool_calls(content, tools):
+    """Normalize the explicit tool envelope used by imported Qwen GGUF models."""
+    match = re.fullmatch(r'\s*<(tools|tool_call)>\s*(.*?)\s*</\1>\s*', content, re.S)
+    if not match or not tools:
+        return []
+    allowed = {t.get('function', {}).get('name') for t in tools if isinstance(t, dict)}
+    try:
+        value = json.loads(match.group(2))
+        calls = value if isinstance(value, list) else [value]
+        if not calls or len(calls) > 20:
+            return []
+        result = []
+        for call in calls:
+            if not isinstance(call, dict) or not isinstance(call.get('name'), str) or call['name'] not in allowed:
+                return []
+            args = call.get('arguments', {})
+            if not isinstance(args, dict):
+                return []
+            result.append({'function': {'name': call['name'], 'arguments': args}})
+        return result
+    except (ValueError, TypeError):
+        return []
+
+
 def generate(body):
     names = available_models()
     if not names:
@@ -188,6 +212,10 @@ def generate(body):
         'model': model, 'messages': messages, 'stream': False, 'keep_alive': '5m',
         'options': {'temperature': 0.2 if 'coder' in model else 0.7},
     }
+    limit = body.get('max_completion_tokens', body.get('max_tokens', 1024))
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 4096:
+        raise ValueError('El límite de salida debe estar entre 1 y 4096 tokens')
+    payload['options']['num_predict'] = limit
     if body.get('tools'):
         payload['tools'] = body['tools']
     schema = body.get('response_format', {})
@@ -202,6 +230,10 @@ def generate(body):
         raise ValueError(str(data['error']))
     content = data.get('message', {}).get('content', '')
     calls = data.get('message', {}).get('tool_calls', [])
+    if not calls:
+        calls = textual_tool_calls(content, body.get('tools', []))
+        if calls:
+            content = ''
     if not content and not calls:
         raise ValueError('El modelo no devolvió contenido')
     message = {'role': 'assistant', 'content': content}

@@ -206,9 +206,14 @@ test('quota refresh caches the result per account and never returns API credenti
 
 test('engine diagnostics fix the notebook, cache per run and never expose raw logs',async()=>{
  const {e,data}=engine();data.set('session',{kernel:'juxacasa/jarvis-image-engine',version:12,runId:'run-one'});let calls=0;
- e.kaggle=async(method,body)=>{calls++;assert.equal(method,'ListKernelSessionOutput');assert.deepEqual(body,{userName:'juxacasa',kernelSlug:'jarvis-image-engine'});return {log:'Preparando T5: 10/50 tensores\nKGAT_private_credentials'};};
+ e.kaggle=async(method,body)=>{calls++;if(method==='GetKernelSessionStatus'){assert.deepEqual(body,{userName:'juxacasa',kernelSlug:'jarvis-image-engine',versionLabel:'v12'});return {status:'COMPLETE'}}assert.equal(method,'ListKernelSessionOutput');assert.deepEqual(body,{userName:'juxacasa',kernelSlug:'jarvis-image-engine'});return {log:'Preparando T5: 10/50 tensores\nKGAT_private_credentials'};};
  const request=()=>new Request('https://jarvis.example.com/api/engine-diagnostics');
- const first=await(await e.fetch(request())).json();assert.equal(first.completed,10);assert.ok(!JSON.stringify(first).includes('private_credentials'));
- await e.fetch(request());assert.equal(calls,1);
- data.set('session',{kernel:'juxacasa/jarvis-image-engine',version:12,runId:'run-two'});await e.fetch(request());assert.equal(calls,2);
+ const first=await(await e.fetch(request())).json();assert.equal(first.completed,10);assert.equal(first.executionStatus,'COMPLETE');assert.ok(!JSON.stringify(first).includes('private_credentials'));
+ await e.fetch(request());assert.equal(calls,2);
+ data.set('session',{kernel:'juxacasa/jarvis-image-engine',version:12,runId:'run-two'});await e.fetch(request());assert.equal(calls,4);
+});
+test('Kaggle execution status remains available when output logs are unavailable',async()=>{
+ const {e,data}=engine();data.set('session',{kernel:'owner/private-engine',version:2,runId:'closed'});
+ e.kaggle=async method=>{if(method==='ListKernelSessionOutput')throw Error('not published');return {status:'COMPLETE'}};
+ const response=await e.fetch(new Request('https://jarvis.example.com/api/engine-diagnostics'));assert.equal(response.status,200);const value=await response.json();assert.equal(value.executionStatus,'COMPLETE');assert.equal(value.available,false);
 });

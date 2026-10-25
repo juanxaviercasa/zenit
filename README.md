@@ -13,6 +13,12 @@ Navegador → Cloudflare Worker → controlador Durable Object → API Kaggle
              proxy autenticado → Cloudflare Tunnel → Ollama en Kaggle
 ```
 
+## JARVIS Desktop para Linux x64
+
+[Descargar versión de prueba 0.2.2](https://github.com/juanxaviercasa/jarvis/releases/tag/v0.2.2). Incluye instalador y SHA256SUMS.txt. También se encuentra desde Ayuda → Descargar JARVIS Desktop en la web.
+
+Trabaja con una carpeta local, autoguardado, versiones anteriores, propuestas de IA con habilidades y vista previa HTML/Vite. La sesión de Desktop es independiente de la del navegador. El código y las ejecuciones mantienen sus autorizaciones específicas. Se verificaron 19 pruebas, el paquete instalado, instancia única y propuestas simuladas con actualización de vista previa. La inferencia real de Desktop y el micrófono físico siguen pendientes de validación.
+
 ## Desplegar desde este repositorio
 
 1. En Cloudflare, **Workers & Pages → Create → Import a repository** y elige
@@ -67,7 +73,7 @@ interna del túnel. No hace falta configurar un túnel con nombre para este dise
 El backend comprueba el servidor antes de marcar la IA como conectada.
 
 **Apagar IA** pide al proceso que cierre Ollama, el router y el túnel en el
-próximo heartbeat (unos 20 segundos, salvo una petición en curso). No es una
+próximo heartbeat (unos 30 segundos, salvo una petición en curso). No es una
 cancelación administrativa inmediata de Kaggle. Si el proceso está bloqueado,
 detén la sesión desde Kaggle; el límite máximo de ejecución también la cierra.
 Si el arranque queda «sin confirmar», revisa y detén la sesión en Kaggle: no se
@@ -93,7 +99,7 @@ sesión actual y espera su cierre. Se monta solamente el dataset correspondiente
 |---|---|---|
 | Conversación/código y audio a texto | Hermes y Qwen Coder | Ollama; Whisper base en CPU con PyTorch |
 | Imagen | `flux1-schnell-pack` (GGUF Q4, CLIP, T5 y VAE locales) | ComfyUI + ComfyUI-GGUF, cuatro pasos, 512/768 px |
-| Video experimental | `wan22-ti2v-5b-video` (checkpoint original) | Wan2.2 nativo, 17 cuadros a 1280×704, CPU offload |
+| Video experimental | `wan22-ti2v-5b-video` (checkpoint original) | Wan2.2 nativo, 17 cuadros a 640×384, CPU offload |
 
 El perfil FLUX prepara en GPU una copia FP16 del T5 FP8 original antes de
 habilitar el túnel. La copia queda en `/kaggle/temp/jarvis-flux-cache`, fuera
@@ -220,3 +226,7 @@ instalación y verificación en ese servidor; no funcionan dentro del Worker.
 Consulta [INTEGRATIONS.md](INTEGRATIONS.md) para arquitectura, permisos,
 almacenamiento, instalación y límites reales de esta integración.
 
+
+### Verificación multimedia con la cuenta del equipo
+
+FLUX se verificó también en `juxacasa/jarvis-image-engine`: arranque GPU, imagen real de 512×512 (semilla 2129796635), descarga PNG válida y recuperación del mismo resultado tras recargar. Se corrigió el conflicto de inicialización del asignador CUDA dejando que ComfyUI configure el entorno antes de importar PyTorch. El diagnóstico y sus límites se describen en ENGINE-DIAGNOSTICS.md. El apagado posterior se confirmó tanto en JARVIS como en GetKernelSessionStatus de Kaggle (COMPLETE). Video sigue pendiente de una generación completa.

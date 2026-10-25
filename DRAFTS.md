@@ -15,3 +15,6 @@ externa. Los adjuntos y los resultados multimedia no se guardan con este mecanis
 Validación: tres pruebas de almacenamiento (perfiles, borrado, caducidad, datos
 corruptos, límite y errores). Suite web: 49 pruebas. En producción se comprobó
 cambiar de Imágenes a Conversación y volver, y recargar: el texto se recuperó.
+
+La recuperación del especialista al arrancar una sesión activa sincroniza también
+el borrador, el menú de espacio y los controles de dirección creativa.

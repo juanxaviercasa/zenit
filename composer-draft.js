@@ -17,6 +17,7 @@ if(typeof document!=='undefined'){
   function switchProfile(){if(mode.value===profile)return;flush();input.value='';profile=mode.value;label.textContent='';restore();}
   input.addEventListener('input',()=>{clearTimeout(timer);timer=setTimeout(flush,600);});
   mode.addEventListener('change',switchProfile);
+  document.addEventListener('jarvis-profile-selected',switchProfile);
   const original=window.JarvisWorkspace.selectProfile;
   window.JarvisWorkspace.selectProfile=function(...args){flush();const result=original.apply(this,args);switchProfile();return result;};
   input.closest('form').addEventListener('submit',()=>queueMicrotask(flush));

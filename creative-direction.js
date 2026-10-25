@@ -36,6 +36,7 @@ if (typeof document !== 'undefined') {
  $('.tool-row').append(button);
  const sync=()=>{button.hidden=!['image','video'].includes($('#mode').value);};
  $('#mode').addEventListener('change',sync);
+ document.addEventListener('jarvis-profile-selected',sync);
  document.addEventListener('jarvis-route',sync);
  // Profile switches may originate outside the native selector (sidebar and history).
  const original=window.JarvisWorkspace.selectProfile;

@@ -134,7 +134,8 @@ def prepare_chat():
             continue
         chosen = min(candidates, key=os.path.getsize)
         modelfile = Path('/kaggle/working/Modelfile-' + alias)
-        modelfile.write_text('FROM "' + chosen + '"\nPARAMETER num_ctx 4096\nPARAMETER temperature 0.2\n')
+        context = 8192 if alias == 'qwen-coder' else 4096
+        modelfile.write_text('FROM "' + chosen + '"\nPARAMETER num_ctx ' + str(context) + '\nPARAMETER temperature 0.2\n')
         command(['ollama', 'create', alias, '-f', str(modelfile)], timeout=900)
     model_names = [m['name'] for m in requests.get('http://127.0.0.1:11434/api/tags', timeout=10).json().get('models', [])]
     if not model_names:

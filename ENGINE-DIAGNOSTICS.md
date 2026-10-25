@@ -33,3 +33,9 @@ que main.py de ComfyUI configurara cuda_malloc. Se retiró esa importación prev
 tanto de la comprobación como del servidor; los límites de hilos se fijan mediante
 OMP_NUM_THREADS/MKL_NUM_THREADS antes de iniciar el proceso. La prueba de preparación
 comprueba que el lanzador de diagnóstico no importe torch antes de ComfyUI.
+
+La consulta también muestra GetKernelSessionStatus de la versión fijada al arrancar.
+Se conserva por 30 segundos y no ejecuta el modelo. Sigue disponible aunque los
+registros de salida todavía no se hayan publicado. COMPLETE o
+CANCEL_ACKNOWLEDGED permiten distinguir el fin de la ejecución en Kaggle del
+simple cierre de la espera en el navegador; RUNNING indica que sigue ejecutándose.
