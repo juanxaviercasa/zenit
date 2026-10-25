@@ -88,3 +88,18 @@ Validado: 16 pruebas de núcleo; propuesta y aplicación automática en interfaz
 modelo simulado; React/Vite real, interacción y actualización de CSS mediante HMR;
 autoguardado, vista previa y cierre. Falta validación de inferencia real de Kaggle,
 sesión del usuario en la app y dictado con micrófono físico.
+
+## Actualización 0.2.2
+
+Desktop comprueba su sesión al abrir y al recuperar el foco (como máximo una vez
+cada 30 segundos, sin sondeo periódico). Si falta el acceso, muestra un botón
+Iniciar sesión en Desktop. Distingue una sesión iniciada de un motor apagado o
+multimedia, para no confundir autenticación con disponibilidad de código.
+Abrir el lanzador otra vez enfoca la instancia existente en lugar de iniciar una
+segunda copia. El empaquetador toma la versión de package.json.
+
+Validación 0.2.2: 19 pruebas de núcleo/estado de conexión y prueba de interfaz con
+propuestas simuladas. La inferencia real y el micrófono físico siguen requiriendo
+su comprobación con una sesión iniciada y el especialista de texto encendido.
+La vista previa HTML también se actualiza al aplicar propuestas automáticamente;
+la prueba de interfaz verifica el contenido del iframe tras guardar la propuesta.

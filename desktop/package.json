@@ -1,1 +1,14 @@
-{"name":"jarvis-desktop","version":"0.2.1","private":true,"description":"JARVIS Desktop para proyectos locales","main":"main.cjs","scripts":{"start":"electron .","test":"node --test core.test.cjs ai-project.test.cjs dev-server.test.cjs skills.test.cjs voice.test.cjs install.test.cjs"},"devDependencies":{"electron":"45.0.0"}}
+{
+  "name": "jarvis-desktop",
+  "version": "0.2.2",
+  "private": true,
+  "description": "JARVIS Desktop para proyectos locales",
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test core.test.cjs ai-project.test.cjs dev-server.test.cjs skills.test.cjs voice.test.cjs install.test.cjs connection-ui.test.cjs"
+  },
+  "devDependencies": {
+    "electron": "45.0.0"
+  }
+}
