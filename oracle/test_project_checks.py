@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).parent))
-from project_checks import load_plan, verify, run_verified
+from project_checks import load_plan, verify, run_verified, save_report
 
 
 class ChecksTests(unittest.TestCase):
@@ -72,3 +72,11 @@ class ChecksTests(unittest.TestCase):
         with patch('project_checks.verify',return_value={'passed':False,'integrityError':'test.mjs','checks':[]}):
             run_verified(c,self.ws,self.root,self.plan(),Mock())
         c.run.assert_called_once(); c.send_message.assert_not_called()
+
+    def test_report_does_not_follow_agent_symlink(self):
+        outside=self.root/'original.txt'; outside.write_text('preserve')
+        target=self.root/'JARVIS_CHECK_RESULTS.json'; target.symlink_to(outside)
+        save_report(self.root, {'passed': True})
+        self.assertEqual(outside.read_text(),'preserve')
+        self.assertFalse(target.is_symlink())
+        self.assertTrue(json.loads(target.read_text())['passed'])

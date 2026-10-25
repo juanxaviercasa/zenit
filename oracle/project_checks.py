@@ -1,6 +1,7 @@
 """Explicit, bounded project checks; never infer commands from model prose."""
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -8,6 +9,24 @@ import tempfile
 import time
 
 NAME = 'JARVIS_CHECKS.json'
+
+
+def save_report(project, report):
+    # Replace the directory entry atomically; never follow an agent-created symlink.
+    root = Path(project)
+    with tempfile.NamedTemporaryFile(mode='w', dir=root, prefix='.jarvis-check-', delete=False) as file:
+        temporary = Path(file.name)
+        try:
+            json.dump(report, file, ensure_ascii=False)
+            file.flush()
+            os.fsync(file.fileno())
+        except BaseException:
+            temporary.unlink(missing_ok=True)
+            raise
+    try:
+        os.replace(temporary, root/'JARVIS_CHECK_RESULTS.json')
+    finally:
+        temporary.unlink(missing_ok=True)
 
 
 def load_plan(project):

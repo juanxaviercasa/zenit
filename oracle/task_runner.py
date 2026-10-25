@@ -9,7 +9,7 @@ import secrets
 import re
 import ipaddress
 from urllib.parse import urlparse
-from project_checks import load_plan, run_verified
+from project_checks import load_plan, run_verified, save_report
 import signal
 import subprocess
 import sys
@@ -203,7 +203,7 @@ async def execute(job):
             try:
                 verification = run_verified(conversation, workspace, project, checks_plan, emit)
                 if verification is not None:
-                    (project/'JARVIS_CHECK_RESULTS.json').write_text(json.dumps(verification, ensure_ascii=False))
+                    save_report(project, verification)
                     if not verification['passed']:
                         raise RuntimeError('Las comprobaciones del proyecto siguen fallando. Consulta JARVIS_CHECK_RESULTS.json; los archivos se conservaron.')
             finally:
