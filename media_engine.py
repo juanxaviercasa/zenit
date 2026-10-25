@@ -394,29 +394,39 @@ def convert_t5():
     print('T5 FP16 comprobado y preparado en caché temporal.', flush=True)
 
 
-def prepare(command, processes, check_stop):
+def prepare(command, processes, check_stop, report=None):
     """Called by the bootstrap; all third-party engines listen on loopback only."""
+    report = report or (lambda text: None)
     if PROFILE == 'image':
+        report('Imágenes: obteniendo componentes (etapa 1 de 5)')
         comfy = ROOT / 'ComfyUI'
         command(['git', 'clone', 'https://github.com/comfyanonymous/ComfyUI.git', str(comfy)])
         command(['git', '-C', str(comfy), 'checkout', '7cebca52227c63b4180ceed448cbd7ad22903b6d'])
         command(['git', 'clone', 'https://github.com/city96/ComfyUI-GGUF.git', str(comfy / 'custom_nodes/ComfyUI-GGUF')])
         command(['git', '-C', str(comfy / 'custom_nodes/ComfyUI-GGUF'), 'checkout', '6ea2651e7df66d7585f6ffee804b20e92fb38b8a'])
+        report('Imágenes: instalando dependencias (etapa 2 de 5)')
         command([sys.executable, '-m', 'pip', 'install', '-q', '-r', str(comfy / 'requirements.txt'), '-r', str(comfy / 'custom_nodes/ComfyUI-GGUF/requirements.txt')], timeout=900)
+        report('Imágenes: comprobando ComfyUI antes de convertir pesos (etapa 2 de 5)')
+        preflight = "import os,runpy,torch; os.chdir('/kaggle/working/ComfyUI'); torch.set_num_threads(4); runpy.run_path('main.py',run_name='__main__')"
+        command([sys.executable, '-c', preflight, '--quick-test-for-ci', '--disable-dynamic-vram', '--disable-pinned-memory', '--fp16-text-enc', '--disable-auto-launch', '--preview-method', 'none'], timeout=180)
+        report('Imágenes: convirtiendo codificador T5 (etapa 3 de 5)')
         command([sys.executable, '-c', "import sys; sys.path.insert(0, '/kaggle/working'); from media_engine import convert_t5; convert_t5()"], timeout=600)
         for folder, name in [('unet', 'flux1-schnell-Q4_K_S.gguf'), ('text_encoders', 'clip_l.safetensors'), ('text_encoders', 't5xxl_fp16.safetensors'), ('vae', 'ae.safetensors')]:
             target = comfy / 'models' / folder / name
             target.parent.mkdir(parents=True, exist_ok=True)
             target.symlink_to(Path('/kaggle/temp/jarvis-flux-cache') / name if name == 't5xxl_fp16.safetensors' else find_file(name))
+        report('Imágenes: iniciando ComfyUI (etapa 4 de 5)')
         log = open(ROOT / 'comfy.log', 'w')
         os.environ['OMP_NUM_THREADS'] = '4'
         os.environ['MKL_NUM_THREADS'] = '4'
         launch = "import torch,faulthandler,signal,sys,runpy; torch.set_num_threads(4); faulthandler.register(signal.SIGUSR1, file=sys.stderr, all_threads=True); print('JARVIS Comfy CPU threads:',torch.get_num_threads(),flush=True); runpy.run_path('main.py',run_name='__main__')"
         processes.append(subprocess.Popen([sys.executable, '-c', launch, '--listen', '127.0.0.1', '--port', '8188', '--disable-dynamic-vram', '--disable-pinned-memory', '--fp16-text-enc', '--disable-auto-launch', '--preview-method', 'none'], cwd=comfy, stdout=log, stderr=subprocess.STDOUT, start_new_session=True))
         os.environ['JARVIS_COMFY_PID'] = str(processes[-1].pid)
+        report('Imágenes: comprobando nodos (etapa 5 de 5)')
         for _ in range(180):
             check_stop()
             if processes[-1].poll() is not None:
+                print((ROOT / 'comfy.log').read_text(errors='replace')[-6000:], flush=True)
                 raise RuntimeError('ComfyUI no pudo iniciar. Consulta comfy.log')
             try:
                 response = requests.get(COMFY + '/object_info', timeout=5)
@@ -429,6 +439,7 @@ def prepare(command, processes, check_stop):
             except requests.RequestException:
                 time.sleep(2)
         raise RuntimeError('ComfyUI no respondió durante el arranque')
+    report('Video: obteniendo componentes de Wan (etapa 1 de 3)')
     wan = ROOT / 'Wan2.2'
     find_file('Wan2.2_VAE.pth')
     command(['git', 'clone', 'https://github.com/Wan-Video/Wan2.2.git', str(wan)])
@@ -441,6 +452,8 @@ def prepare(command, processes, check_stop):
     if sys.version_info >= (3, 13):
         requirements = ['numpy>=2.1' if line.strip().startswith('numpy') else line for line in requirements]
     filtered.write_text('\n'.join(requirements))
+    report('Video: instalando dependencias (etapa 2 de 3)')
     command([sys.executable, '-m', 'pip', 'install', '-q', '-r', str(filtered)], timeout=900)
+    report('Video: comprobando el adaptador de Wan (etapa 3 de 3)')
     command([sys.executable, '-c', "import sys; sys.path.insert(0, '/kaggle/working'); from media_engine import configure_wan; configure_wan()"], timeout=180)
     return ['wan22-ti2v-5b']

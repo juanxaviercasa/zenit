@@ -2,6 +2,7 @@ import {runner,router,media} from './runner-template.js';
 import {profiles,publicCatalog} from './catalog.js';
 import {equal,issueSession,validSession,tunnelOrigin,publicState} from './security.js';
 import {platform} from './platform.js';
+import {summarizeEngineLog,readEngineDiagnosticFile} from './engine-diagnostics.js';
 const json=(body,status=200,headers={})=>Response.json(body,{status,headers:{'Cache-Control':'no-store',...headers}});
 const rpc='https://api.kaggle.com/v1/kernels.KernelsApiService/';
 const quotaCache=new Map();
@@ -67,7 +68,7 @@ export default {
         return engine.fetch(new Request(request,{headers,body:JSON.stringify({runner,router,media,profile})}));
       }
       if(/^\/api\/media\/jobs(?:\/[a-f0-9]{32}(?:\/result)?)?$/.test(path))return engine.fetch(request);
-      if(['/api/quota','/api/activity','/api/status','/api/disconnect','/api/models','/api/chat/completions','/api/audio/transcriptions','/api/documents/extract'].includes(path))return engine.fetch(request);
+      if(['/api/engine-diagnostics','/api/quota','/api/activity','/api/status','/api/disconnect','/api/models','/api/chat/completions','/api/audio/transcriptions','/api/documents/extract'].includes(path))return engine.fetch(request);
       return json({detail:'Ruta desconocida'},404);
     }catch{return json({detail:'No se pudo completar la solicitud. Revisa el registro del Worker.'},500)}
   }
@@ -112,6 +113,18 @@ export class KaggleEngine {
       const account=session?.kernel?.split('/')[0]||this.env.KAGGLE_KERNEL.split('/')[0];
       if(cache&&cache.account===account&&Date.now()-cache.checkedAt<60000)return json(cache);
       try{const data=await this.kaggle('GetAcceleratorQuotaStatistics',{});const result={account,checkedAt:Date.now(),gpu:data.gpuQuota||null,resetsAt:data.quotaRefreshTime||null};await this.ctx.storage.put('quota',result);return json(result)}catch{return json({detail:'Kaggle no permitió consultar la cuota de esta cuenta. Consulta el panel de Kaggle.',account},503)}
+    }
+    if(path==='/api/engine-diagnostics'&&method==='GET'){
+      const session=await this.ctx.storage.get('session');
+      if(!session?.kernel)return json({detail:'Todavía no hay una ejecución para consultar.'},409);
+      const cached=await this.ctx.storage.get('diagnostics');
+      if(cached?.runId===session.runId&&Date.now()-cached.checkedAt<30000)return json(cached);
+      const [userName,kernelSlug]=session.kernel.split('/');
+      try{const output=await this.kaggle('ListKernelSessionOutput',{userName,kernelSlug});
+        const diagnosticFile=await readEngineDiagnosticFile(output.files,session.profile).catch(()=>null);
+        const result={...summarizeEngineLog(diagnosticFile?.text||output.log,[session.key,...Object.entries(this.env).filter(([name,value])=>typeof value==='string'&&/TOKEN|SECRET|PASSWORD/.test(name)).map(([,value])=>value)]),source:diagnosticFile?.name||'latest-notebook-output',checkedAt:Date.now(),runId:session.runId};
+        await this.ctx.storage.put('diagnostics',result);return json(result);
+      }catch{return json({detail:'Kaggle aún no permite leer el registro de esta ejecución. No se ha reiniciado el motor.'},503)}
     }
     if(path==='/api/activity'&&method==='POST'){
       const session=await this.ctx.storage.get('session');if(session?.phase==='ready'){session.lastActivity=Date.now();const b=await request.json().catch(()=>({}));if(b.leaseSeconds)session.busyUntil=Date.now()+Math.min(960,Math.max(0,Number(b.leaseSeconds)||0))*1000;await this.ctx.storage.put('session',session)}return json({ok:true});

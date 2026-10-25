@@ -51,6 +51,11 @@ def heartbeat(current_phase=None, extra=None):
         stop_event.set()
 
 
+def report_stage(text):
+    global message
+    message = text
+
+
 def report_loop():
     while not stop_event.is_set():
         try:
@@ -175,7 +180,7 @@ try:
         Path('/kaggle/working/media_engine.py').write_text(MEDIA_SOURCE)
         sys.path.insert(0, '/kaggle/working')
         from media_engine import prepare
-        model_names = prepare(command, processes, check_stop)
+        model_names = prepare(command, processes, check_stop, report_stage)
         server = 'media_engine:app'
     router_log = open('/kaggle/working/router.log', 'w')
     processes.append(subprocess.Popen([sys.executable, '-m', 'uvicorn', server, '--host', '127.0.0.1', '--port', '8000'], cwd='/kaggle/working', stdout=router_log, stderr=subprocess.STDOUT, start_new_session=True))

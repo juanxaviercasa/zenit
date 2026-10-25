@@ -203,3 +203,12 @@ test('quota refresh caches the result per account and never returns API credenti
  const {e,data}=engine();data.set('session',{pool:null,kernel:'owner/private-engine'});let count=0;e.kaggle=async method=>{assert.equal(method,'GetAcceleratorQuotaStatistics');count++;return {gpuQuota:{timeUsed:'3600s',totalTimeAllowed:'108000s'},quotaRefreshTime:'2026-10-30T00:00:00Z'}};
  const req=()=>new Request('https://jarvis.example.com/api/quota');const first=await(await e.fetch(req())).json();await e.fetch(req());assert.equal(count,1);assert.equal(first.account,'owner');assert.equal(first.gpu.timeUsed,'3600s');assert.ok(!JSON.stringify(first).includes('TOKEN'));
 });
+
+test('engine diagnostics fix the notebook, cache per run and never expose raw logs',async()=>{
+ const {e,data}=engine();data.set('session',{kernel:'juxacasa/jarvis-image-engine',version:12,runId:'run-one'});let calls=0;
+ e.kaggle=async(method,body)=>{calls++;assert.equal(method,'ListKernelSessionOutput');assert.deepEqual(body,{userName:'juxacasa',kernelSlug:'jarvis-image-engine'});return {log:'Preparando T5: 10/50 tensores\nKGAT_private_credentials'};};
+ const request=()=>new Request('https://jarvis.example.com/api/engine-diagnostics');
+ const first=await(await e.fetch(request())).json();assert.equal(first.completed,10);assert.ok(!JSON.stringify(first).includes('private_credentials'));
+ await e.fetch(request());assert.equal(calls,1);
+ data.set('session',{kernel:'juxacasa/jarvis-image-engine',version:12,runId:'run-two'});await e.fetch(request());assert.equal(calls,2);
+});
