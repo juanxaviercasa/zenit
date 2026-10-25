@@ -25,3 +25,11 @@ El router usa temperatura 0,1 en este perfil e instrucciones de idioma, separaci
 ## Resultado funcional
 
 La segunda ejecución pasó el calentamiento con inferencia y separó dos hallazgos ficticios en español. No constituye una evaluación profesional: en propuestas JSON inventó un directorio y, en una conversación nueva con cwd explícito, sugirió ls cuando se pidió consultar el directorio actual. Por ello sigue experimental y sus propuestas desde el conector local requieren revisión y envío manual incluso cuando el modo general permite envío automático. No se ejecutó ningún comando durante estas pruebas. Programación conserva Qwen Coder.
+
+## Contrato de propuestas locales
+
+La consola envía `jarvis_task: local_command`; el router fuerza un esquema JSON con `argv`, `cwd` y `timeout`, o una pregunta de aclaración. Limita salida a 384 tokens y temperatura cero. Valida tipos, campos exactos, caracteres de control, cwd `.` y tiempo de 1 a 30 segundos. Rechaza invocaciones directas a shells/sudo. Hay una comprobación de regresión específica para consultas del directorio actual: exige `pwd` sin argumentos. No es un verificador semántico general ni un sandbox.
+
+Si la propuesta falla, permite una sola corrección con el error de validación. Si vuelve a fallar, devuelve un error sin crear trabajos. El router nunca ejecuta comandos. El conector conserva sus comprobaciones y el especialista experimental requiere envío manual. Las validaciones estructurales no garantizan que cualquier otro comando cumpla el objetivo del usuario.
+
+Pruebas de esta revisión: 11 casos Python (incluyen las regresiones observadas de ruta inventada, argumentos cwd, ls en lugar de pwd, reintento acotado y rechazo final). La conversación normal conserva su formato libre.
