@@ -1,3 +1,4 @@
+import {mediaLibraryApi} from './media-library.js';
 import {localPlatform} from './local-platform.js';
 // Personal workspace. Called only after Worker authentication and origin checks.
 const reply=(body,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'no-store'}});
@@ -29,6 +30,7 @@ export async function platform(request,ctx,env){
  const u=new URL(request.url),path=u.pathname,method=request.method,store=ctx.storage;
  let operation='workspace';
  try{
+  if(path==='/api/workspace/media')return mediaLibraryApi(request,ctx);
   if(path==='/api/connectors/drive/media'&&method==='POST'){
    const type=request.headers.get('Content-Type')?.split(';')[0];
    if(!['image/png','video/mp4'].includes(type))return reply({detail:'Solo PNG o MP4'},415);

@@ -15,3 +15,13 @@ test('conversation profile restoration keeps media and code separate, including 
  const cases=[[{profile:'coding'},'coding'],[{messages:[{model:'wan22-ti2v-5b',media:{}}]},'video'],[{messages:[{media:{kind:'image'}}]},'image'],[{profile:'constructor',messages:[]},'chat'],[null,'chat']];
  for(const [conversation,expected]of cases)assert.equal(vm.runInNewContext(source+';conversationProfile(input)',{input:conversation}),expected);
 });
+
+test('opening a different video profile updates both the task and engine selectors',async()=>{
+ const html=await readFile(new URL('./index.html',import.meta.url),'utf8');
+ const line=html.split('\n').find(line=>line.trim().startsWith('selectProfile:profile=>'));
+ const source=line.trim().replace(/^selectProfile:/,'').replace(/,$/,'');
+ const nodes={'#mode':{value:'video_ltx'},'#videoEngine':{value:'video_ltx'}};
+ const ctx=vm.createContext({busy:false,chats:[],current:null,$:key=>nodes[key],selectedProfile:()=>nodes['#mode'].value==='video'?nodes['#videoEngine'].value:nodes['#mode'].value,cancelDictation(){},clearAttachments(){},render(){},renderHistory(){},syncTools(){},document:{dispatchEvent(){}},CustomEvent:class{constructor(type,options){this.detail=options.detail;}}});
+ vm.runInContext('const choose='+source+';choose("video")',ctx);assert.equal(nodes['#mode'].value,'video');assert.equal(nodes['#videoEngine'].value,'video');
+ vm.runInContext('choose("video_ltx")',ctx);assert.equal(nodes['#videoEngine'].value,'video_ltx');
+});

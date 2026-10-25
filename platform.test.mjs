@@ -123,3 +123,12 @@ test('Drive media saves bounded binary content privately without leaking credent
  data.delete('connector:drive');assert.equal((await platform(request(),ctx,env)).status,409);
  }finally{globalThis.fetch=original}
 });
+
+test('media library routing requires a signed session and checks write origin',async()=>{
+ const {env}=setup();const forwarded=[];env.ENGINE={idFromName:name=>name,get:name=>({fetch:async request=>{forwarded.push(name);return Response.json({items:[]})}})};
+ const cookie='jarvis_session='+await issueSession(env.SESSION_SECRET),url=env.APP_ORIGIN+'/api/workspace/media';
+ assert.equal((await worker.fetch(new Request(url),env)).status,401);
+ assert.equal((await worker.fetch(new Request(url,{method:'POST',headers:{Cookie:cookie,Origin:'https://evil.example'},body:'{}'}),env)).status,403);
+ assert.equal(forwarded.length,0);
+ assert.equal((await worker.fetch(new Request(url,{headers:{Cookie:cookie}}),env)).status,200);assert.deepEqual(forwarded,['personal-workspace-v1']);
+});
