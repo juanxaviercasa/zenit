@@ -27,3 +27,12 @@ test('Kaggle structured log entries are decoded before extracting root exception
  assert.equal(summarizeEngineLog(log).error,'ModuleNotFoundError: missing_dependency');
  assert.equal(summarizeEngineLog('[]').available,false);
 });
+test('video diagnostics prefer native ComfyUI logs and retain legacy fallback',async()=>{
+ const {readEngineDiagnosticFile}=await import('./engine-diagnostics.js');const seen=[];
+ const files=[{fileName:'video-generation.log',url:'https://storage.googleapis.com/old'},{fileName:'comfy.log',url:'https://storage.googleapis.com/native'}];
+ const fetcher=async url=>{seen.push(url);return new Response('RuntimeError: diagnostic')};
+ assert.equal((await readEngineDiagnosticFile(files,'video',fetcher)).name,'comfy.log');
+ assert.deepEqual(seen,['https://storage.googleapis.com/native']);
+ assert.equal((await readEngineDiagnosticFile(files.slice(0,1),'video',fetcher)).name,'video-generation.log');
+ assert.equal(await readEngineDiagnosticFile(files,'chat',fetcher),null);
+});

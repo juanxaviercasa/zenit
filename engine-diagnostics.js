@@ -27,9 +27,10 @@ export function summarizeEngineLog(value, secrets=[]){
 }
 
 export async function readEngineDiagnosticFile(files,profile,fetcher=fetch){
- const name=profile==='image'?'comfy.log':profile==='video'?'video-generation.log':null;
- if(!name||!Array.isArray(files))return null;
- const file=files.find(item=>(item.fileName||item.file_name)===name);
+ const names=profile==='image'?['comfy.log']:profile==='video'?['comfy.log','video-generation.log']:[];
+ if(!names.length||!Array.isArray(files))return null;
+ const file=names.map(name=>files.find(item=>(item.fileName||item.file_name)===name)).find(Boolean);
+ const name=file?.fileName||file?.file_name;
  if(!file?.url)return null;
  let url;try{url=new URL(file.url);}catch{return null;}
  if(url.protocol!=='https:'||url.username||url.password||url.port||!(url.hostname==='storage.googleapis.com'||url.hostname.endsWith('.kaggleusercontent.com')))return null;

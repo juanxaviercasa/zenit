@@ -1,6 +1,6 @@
 # Video y conservación de resultados
 
-Wan sigue experimental: no hay un clip generado y validado con el adaptador actual.
+Wan sigue experimental para uso general. El flujo oficial ComfyUI produjo un clip corto visualmente coherente; véase la validación al final. Los presets siguientes describen ensayos históricos sustituidos por el flujo oficial.
 Se añadió un preset `draft` limitado a 320×192, 9 cuadros y 8 pasos, y se mantiene
 `standard` a 640×384, 17 cuadros y 20 pasos. El servidor ignora tamaños arbitrarios;
 solo acepta estos nombres de preset. Las pruebas rápidas verifican el recorrido,
@@ -64,3 +64,19 @@ Los tres pesos se descargan del commit ee6f4a40737a995bf5818954cfce6d59443b0f04 
 Comfy-Org/Wan_2.2_ComfyUI_Repackaged. Se verifican tamaño y SHA256 publicados por
 Hugging Face antes de iniciar el servidor. Quedan en /kaggle/temp, sin publicarse
 como resultados. El motor sigue EXPERIMENTAL hasta inspeccionar un MP4 coherente.
+
+## Validación real — 25 de octubre de 2026
+
+El flujo oficial produjo un MP4 de 1280×704, 49 cuadros, 24 fps y 2,0417 s,
+semilla 2654350005, trabajo 632cea60ed5e9c11fb313a03f0915772. Se inspeccionaron
+los cuadros inicial, central y final: estación de metro, músicos con guitarra
+y pasajeros reconocibles, coherentes con el prompt del ejemplo oficial.
+El navegador cargó el video con readyState 4, sin error de decodificación.
+La interfaz confirmó el guardado real del MP4 en Google Drive.
+
+Esta prueba valida un clip corto con 20 pasos; no valida todavía 121 cuadros,
+resoluciones diferentes ni calidad consistente para cualquier prompt. El primer
+clip de manchas quedó descartado y no se utiliza como evidencia de calidad.
+El diagnóstico ahora consulta comfy.log y conserva video-generation.log como
+fallback para sesiones anteriores. El historial ofrece un enlace permanente
+a la copia de Drive cuando existe, incluso tras apagar Kaggle.
