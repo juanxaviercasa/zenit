@@ -24,3 +24,12 @@ ComfyUI se comprueba con --quick-test-for-ci antes de convertir el codificador T
 un fallo de importación o arranque detiene la preparación antes de gastar tiempo
 en pesos. Si el servidor termina después, se añaden los últimos 6 KB de comfy.log
 al registro del notebook. El lector admite el formato JSON por eventos de Kaggle.
+
+## Fallo identificado y corrección
+
+El segundo intento capturó el error de PyTorch «Allocator backend parsed at runtime
+!= allocator backend parsed at load time». El lanzador importaba torch antes de
+que main.py de ComfyUI configurara cuda_malloc. Se retiró esa importación previa
+tanto de la comprobación como del servidor; los límites de hilos se fijan mediante
+OMP_NUM_THREADS/MKL_NUM_THREADS antes de iniciar el proceso. La prueba de preparación
+comprueba que el lanzador de diagnóstico no importe torch antes de ComfyUI.

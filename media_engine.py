@@ -407,7 +407,9 @@ def prepare(command, processes, check_stop, report=None):
         report('Imágenes: instalando dependencias (etapa 2 de 5)')
         command([sys.executable, '-m', 'pip', 'install', '-q', '-r', str(comfy / 'requirements.txt'), '-r', str(comfy / 'custom_nodes/ComfyUI-GGUF/requirements.txt')], timeout=900)
         report('Imágenes: comprobando ComfyUI antes de convertir pesos (etapa 2 de 5)')
-        preflight = "import os,runpy,torch; os.chdir('/kaggle/working/ComfyUI'); torch.set_num_threads(4); runpy.run_path('main.py',run_name='__main__')"
+        os.environ['OMP_NUM_THREADS'] = '4'
+        os.environ['MKL_NUM_THREADS'] = '4'
+        preflight = "import os,runpy; os.chdir('/kaggle/working/ComfyUI'); runpy.run_path('main.py',run_name='__main__')"
         command([sys.executable, '-c', preflight, '--quick-test-for-ci', '--disable-dynamic-vram', '--disable-pinned-memory', '--fp16-text-enc', '--disable-auto-launch', '--preview-method', 'none'], timeout=180)
         report('Imágenes: convirtiendo codificador T5 (etapa 3 de 5)')
         command([sys.executable, '-c', "import sys; sys.path.insert(0, '/kaggle/working'); from media_engine import convert_t5; convert_t5()"], timeout=600)
@@ -419,7 +421,7 @@ def prepare(command, processes, check_stop, report=None):
         log = open(ROOT / 'comfy.log', 'w')
         os.environ['OMP_NUM_THREADS'] = '4'
         os.environ['MKL_NUM_THREADS'] = '4'
-        launch = "import torch,faulthandler,signal,sys,runpy; torch.set_num_threads(4); faulthandler.register(signal.SIGUSR1, file=sys.stderr, all_threads=True); print('JARVIS Comfy CPU threads:',torch.get_num_threads(),flush=True); runpy.run_path('main.py',run_name='__main__')"
+        launch = "import faulthandler,signal,sys,runpy; faulthandler.register(signal.SIGUSR1, file=sys.stderr, all_threads=True); runpy.run_path('main.py',run_name='__main__')"
         processes.append(subprocess.Popen([sys.executable, '-c', launch, '--listen', '127.0.0.1', '--port', '8188', '--disable-dynamic-vram', '--disable-pinned-memory', '--fp16-text-enc', '--disable-auto-launch', '--preview-method', 'none'], cwd=comfy, stdout=log, stderr=subprocess.STDOUT, start_new_session=True))
         os.environ['JARVIS_COMFY_PID'] = str(processes[-1].pid)
         report('Imágenes: comprobando nodos (etapa 5 de 5)')

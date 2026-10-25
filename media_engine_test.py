@@ -11,6 +11,10 @@ class PreparationTest(unittest.TestCase):
         def command(args, timeout=600):
             commands.append(args)
             if '--quick-test-for-ci' in args:
+                import ast
+                tree = ast.parse(args[2])
+                imports = [alias.name for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names]
+                self.assertNotIn('torch', imports, 'ComfyUI must configure CUDA allocator before importing torch')
                 raise RuntimeError('synthetic ComfyUI startup failure')
         with tempfile.TemporaryDirectory() as root:
             with patch.object(media_engine, 'PROFILE', 'image'), patch.object(media_engine, 'ROOT', Path(root)):
