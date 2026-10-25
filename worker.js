@@ -3,6 +3,7 @@ import {profiles,publicCatalog} from './catalog.js';
 import {equal,issueSession,validSession,tunnelOrigin,publicState} from './security.js';
 import {platform} from './platform.js';
 import {summarizeEngineLog,readEngineDiagnosticFile} from './engine-diagnostics.js';
+import {normalizeAgentTools} from './agent-tool-format.js';
 const json=(body,status=200,headers={})=>Response.json(body,{status,headers:{'Cache-Control':'no-store',...headers}});
 const rpc='https://api.kaggle.com/v1/kernels.KernelsApiService/';
 const quotaCache=new Map();
@@ -26,8 +27,9 @@ export default {
         const raw=await request.text();if(raw.length>1000000)return json({detail:'Petición demasiado grande'},413);
         let body;try{body=JSON.parse(raw)}catch{return json({detail:'JSON inválido'},400)}
         const response=await engine.fetch(new Request(u.origin+'/api/chat/completions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...body,stream:false})}));
-        if(!body.stream||!response.ok)return response;
-        const result=await response.json(),message=result.choices[0].message;
+        if(!response.ok)return response;
+        const result=normalizeAgentTools(await response.json(),body.tools),message=result.choices[0].message;
+        if(!body.stream)return json(result);
         if(message.tool_calls)message.tool_calls=message.tool_calls.map((call,index)=>({...call,index}));
         const chunk={id:result.id,object:'chat.completion.chunk',created:result.created,model:result.model,choices:[{index:0,delta:message,finish_reason:null}]};
         const end={...chunk,choices:[{index:0,delta:{},finish_reason:result.choices[0].finish_reason}]};
