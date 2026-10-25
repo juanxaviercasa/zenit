@@ -280,7 +280,7 @@ def generate(body):
         payload['format'] = COMMAND_SCHEMA
         payload['options']['temperature'] = 0
         payload['options']['num_predict'] = min(limit, 384)
-    response = requests.post(OLLAMA_URL + '/api/chat', json=payload, timeout=(10, 50) if command_task else (10, 110))
+    response = requests.post(OLLAMA_URL + '/api/chat', json=payload, timeout=(10, 50) if command_task else (10, 420) if model.split(':')[0] == 'qwen-coder-eval-27b' else (10, 110))
     response.raise_for_status()
     data = response.json()
     if data.get('error'):
@@ -322,44 +322,48 @@ def generate(body):
                          'finish_reason': 'tool_calls' if calls else 'stop'}]}
 
 
+def validate_chat(raw):
+    if len(raw) > 1_000_000:
+        raise ValueError('La conversación es demasiado grande')
+    import json
+    body = json.loads(raw)
+    if not isinstance(body, dict):
+        raise ValueError('La petición debe ser un objeto JSON')
+    if body.get('stream'):
+        raise ValueError('Este túnel usa respuestas completas; envía stream=false')
+    messages = body.get('messages')
+    if not isinstance(messages, list) or not messages or len(messages) > 200:
+        raise ValueError('Envía entre 1 y 200 mensajes')
+    if body.get('tools') is not None and (not isinstance(body['tools'], list) or len(body['tools']) > 50):
+        raise ValueError('Máximo 50 herramientas')
+    for message in messages:
+        if isinstance(message, dict) and isinstance(message.get('content'), list):
+            parts = message['content']
+            if any(not isinstance(p, dict) or p.get('type') != 'text' or not isinstance(p.get('text'), str) for p in parts):
+                raise ValueError('Este perfil admite contenido de texto; no imágenes de visión')
+            message['content'] = '\n'.join(p['text'] for p in parts)
+        if (not isinstance(message, dict) or message.get('role') not in ('user', 'assistant', 'system', 'developer', 'tool')
+                or not isinstance(message.get('content') or '', str)):
+            raise ValueError('Este servidor acepta mensajes de texto y resultados de herramientas')
+        if message['role'] == 'developer':
+            message['role'] = 'system'
+        if message.get('content') is None:
+            message['content'] = ''
+        for call in message.get('tool_calls', []):
+            args = call.get('function', {}).get('arguments')
+            if isinstance(args, str):
+                call['function']['arguments'] = json.loads(args)
+    if not any(m['role'] == 'user' for m in messages):
+        raise ValueError('Falta un mensaje del usuario')
+    return body
+
+
 @app.post('/v1/chat/completions')
 async def chat(request: Request):
     if generation_lock.locked():
         return JSONResponse({'detail': 'Hay una generación en curso. Inténtalo al terminar.'}, status_code=429)
     try:
-        raw = await request.body()
-        if len(raw) > 1_000_000:
-            return JSONResponse({'detail': 'La conversación es demasiado grande'}, status_code=413)
-        import json
-        body = json.loads(raw)
-        if not isinstance(body, dict):
-            raise ValueError('La petición debe ser un objeto JSON')
-        if body.get('stream'):
-            raise ValueError('Este túnel usa respuestas completas; envía stream=false')
-        messages = body.get('messages')
-        if not isinstance(messages, list) or not messages or len(messages) > 200:
-            raise ValueError('Envía entre 1 y 200 mensajes')
-        if body.get('tools') is not None and (not isinstance(body['tools'], list) or len(body['tools']) > 50):
-            raise ValueError('Máximo 50 herramientas')
-        for message in messages:
-            if isinstance(message, dict) and isinstance(message.get('content'), list):
-                parts = message['content']
-                if any(not isinstance(p, dict) or p.get('type') != 'text' or not isinstance(p.get('text'), str) for p in parts):
-                    raise ValueError('Este perfil admite contenido de texto; no imágenes de visión')
-                message['content'] = '\n'.join(p['text'] for p in parts)
-            if (not isinstance(message, dict) or message.get('role') not in ('user', 'assistant', 'system', 'developer', 'tool')
-                    or not isinstance(message.get('content') or '', str)):
-                raise ValueError('Este servidor acepta mensajes de texto y resultados de herramientas')
-            if message['role'] == 'developer':
-                message['role'] = 'system'
-            if message.get('content') is None:
-                message['content'] = ''
-            for call in message.get('tool_calls', []):
-                args = call.get('function', {}).get('arguments')
-                if isinstance(args, str):
-                    call['function']['arguments'] = json.loads(args)
-        if not any(m['role'] == 'user' for m in messages):
-            raise ValueError('Falta un mensaje del usuario')
+        body = validate_chat(await request.body())
         async with generation_lock:
             return await asyncio.to_thread(generate, body)
     except ValueError as exc:
@@ -368,6 +372,74 @@ async def chat(request: Request):
         return JSONResponse({'detail': 'El modelo agotó el tiempo de respuesta. Reduce la conversación o usa un modelo menor.'}, status_code=504)
     except requests.RequestException:
         return JSONResponse({'detail': 'Ollama no pudo completar la generación. Revisa el registro del notebook.'}, status_code=502)
+
+
+# Short authenticated requests across Quick Tunnels; inference stays in this process.
+chat_jobs = {}
+
+
+def expire_chat_jobs():
+    now = time.monotonic()
+    for key, job in list(chat_jobs.items()):
+        if job['status'] != 'running' and now - job['finished_at'] > 600:
+            del chat_jobs[key]
+
+
+async def run_chat_job(job, body):
+    try:
+        job['result'] = await asyncio.to_thread(generate, body)
+        job['status'] = 'complete'
+    except ValueError as exc:
+        job.update(status='error', error=str(exc), code=400)
+    except requests.Timeout:
+        job.update(status='error', error='El modelo agotó el tiempo de inferencia.', code=504)
+    except Exception:
+        job.update(status='error', error='Ollama no pudo completar la inferencia.', code=502)
+    finally:
+        job['finished_at'] = time.monotonic()
+        generation_lock.release()
+
+
+@app.post('/v1/chat/jobs/{job_id}')
+async def start_chat_job(job_id: str, request: Request):
+    if not re.fullmatch(r'[0-9a-f]{32}', job_id):
+        return JSONResponse({'detail':'Identificador inválido'}, status_code=400)
+    try:
+        raw = await request.body()
+        body = validate_chat(raw)
+    except (ValueError, TypeError, AttributeError):
+        return JSONResponse({'detail':'Conversación inválida'}, status_code=400)
+    import hashlib
+    digest = hashlib.sha256(raw).hexdigest()
+    expire_chat_jobs()
+    previous = chat_jobs.get(job_id)
+    if previous:
+        if previous['digest'] != digest:
+            return JSONResponse({'detail':'Identificador usado con otra petición'}, status_code=409)
+        return JSONResponse(await get_chat_job(job_id), status_code=202)
+    if generation_lock.locked():
+        return JSONResponse({'detail':'Hay una generación en curso'}, status_code=429)
+    if len(chat_jobs) >= 64:
+        return JSONResponse({'detail':'Espera a que caduquen los resultados anteriores'}, status_code=429)
+    await generation_lock.acquire()
+    job = {'status':'running','digest':digest}
+    chat_jobs[job_id] = job
+    job['task'] = asyncio.create_task(run_chat_job(job, body))
+    return JSONResponse({'id':job_id,'status':'running'}, status_code=202)
+
+
+@app.get('/v1/chat/jobs/{job_id}')
+async def get_chat_job(job_id: str):
+    expire_chat_jobs()
+    job = chat_jobs.get(job_id)
+    if not job:
+        return JSONResponse({'detail':'Trabajo no encontrado o caducado'}, status_code=404)
+    result = {'id':job_id,'status':job['status']}
+    if job['status'] == 'complete':
+        result['result'] = job['result']
+    elif job['status'] == 'error':
+        result.update(detail=job['error'], code=job['code'])
+    return result
 
 
 def transcribe_audio(path):

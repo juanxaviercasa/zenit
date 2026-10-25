@@ -1,3 +1,4 @@
+import {clampPetPosition} from './pet-position.js';
 // JARVIS's original vector companion. No external assets, tracking or microphone access.
 (() => {
  const $=s=>document.querySelector(s),node=(tag,text)=>{const n=document.createElement(tag);n.textContent=text;return n};
@@ -15,7 +16,43 @@
  function settings(){heading('Configuración de JARVIS');const label=node('label','');const check=document.createElement('input');check.type='checkbox';check.checked=enabled;check.onchange=()=>setVisible(check.checked);label.append(check,document.createTextNode(' Mostrar a Javi, la mascota'));dialog.append(label,node('p','Javi es un búho robot original de JARVIS. Su estado refleja la información del motor; no escucha ni activa la cámara. La preferencia se guarda en este navegador.'),action('Cuentas y motores',()=>{dialog.close();document.dispatchEvent(new CustomEvent('jarvis-open-workspace',{detail:{tab:'accounts'}}))}),action('Conectores',()=>{dialog.close();document.dispatchEvent(new CustomEvent('jarvis-open-workspace',{detail:{tab:'connectors'}}))}));close()}
  async function usage(){heading('Estado y uso');dialog.append(node('p','Consultando el estado…'));dialog.showModal();try{const r=await fetch('/api/status'),state=await r.json();dialog.replaceChildren(node('h2','Estado y uso'),node('p','Motor: '+state.phase+' · Especialista: '+state.profile),node('p',state.message||''),node('p','Cuenta: '+(state.compute?.account||'No disponible')),node('p','El panel Estado del motor permite actualizar la cuota reportada por Kaggle. Separa tiempo permitido, consumido y reservado; el saldo no garantiza disponibilidad de GPU. No se muestran porcentajes estimados.'));if(state.compute?.kernel){const link=node('a','Abrir notebook en Kaggle');link.href='https://www.kaggle.com/code/'+state.compute.kernel;link.target='_blank';link.rel='noopener noreferrer';dialog.append(link)}}catch{dialog.append(node('p','No se pudo consultar el motor.'))}dialog.append(action('Cerrar',()=>dialog.close()))}
  panel.append(action('Estado y uso',usage));const petToggle=action(enabled?'Ocultar mascota · Javi':'Mostrar mascota · Javi',()=>setVisible(!enabled));panel.append(petToggle,action('Configuración',settings),action('Ayuda',()=>{heading('Ayuda de JARVIS');dialog.append(node('p','Selecciona una especialidad, enciende su motor y espera la conexión. Usa + para adjuntar archivos o abrir herramientas. Imágenes y videos remotos deben descargarse antes de apagar Kaggle. El navegador y los agentes aún necesitan revisión de sus resultados.'));close()}),action('Cerrar sesión',async()=>{const r=await fetch('/api/logout',{method:'POST'});if(!r.ok)throw Error('No se pudo cerrar la sesión');location.reload()}));
- pet.onclick=async()=>{bubble.hidden=!bubble.hidden;if(bubble.hidden)return;bubble.textContent='Soy Javi. Consultando el motor…';try{const r=await fetch('/api/status');if(!r.ok)throw Error();const state=await r.json();pet.dataset.state=state.phase;bubble.textContent='Soy Javi. '+({ready:'El motor está conectado.',starting:'El motor está arrancando.',stopping:'Hay un cierre de sesión pendiente.',off:'El motor está apagado.',error:'El motor necesita atención.',unknown:'El arranque aún no está confirmado.'}[state.phase]||'Revisa el estado del motor.') }catch{bubble.textContent='Soy Javi. No pude consultar el motor; revisa tu sesión.'}};
+ pet.onclick=async()=>{if(Date.now()<suppressClickUntil)return;bubble.hidden=!bubble.hidden;if(bubble.hidden)return;bubble.textContent='Soy Javi. Consultando el motor…';try{const r=await fetch('/api/status');if(!r.ok)throw Error();const state=await r.json();pet.dataset.state=state.phase;bubble.textContent='Soy Javi. '+({ready:'El motor está conectado.',starting:'El motor está arrancando.',stopping:'Hay un cierre de sesión pendiente.',off:'El motor está apagado.',error:'El motor necesita atención.',unknown:'El arranque aún no está confirmado.'}[state.phase]||'Revisa el estado del motor.') }catch{bubble.textContent='Soy Javi. No pude consultar el motor; revisa tu sesión.'}};
+
+ let suppressClickUntil=0,drag=null,position=null;
+ pet.title='Javi · pulsa para ver el estado; arrastra para mover. Alt + flechas también mueve.';
+ pet.style.touchAction='none';pet.style.cursor='grab';
+ function placePet(next,save=false){
+  position=clampPetPosition(next,{width:innerWidth,height:innerHeight},{width:pet.offsetWidth||82,height:pet.offsetHeight||88});
+  Object.assign(pet.style,{left:position.x+'px',top:position.y+'px',right:'auto',bottom:'auto'});
+  Object.assign(bubble.style,{left:Math.max(8,Math.min(innerWidth-270,position.x-170))+'px',top:Math.max(8,position.y-110)+'px',right:'auto',bottom:'auto'});
+  if(save)try{localStorage.setItem('jarvis-pet-position',JSON.stringify(position))}catch{}
+ }
+ try{const saved=JSON.parse(localStorage.getItem('jarvis-pet-position')||'null');if(saved&&Number.isFinite(saved.x)&&Number.isFinite(saved.y))placePet(saved)}catch{}
+ pet.addEventListener('pointerdown',event=>{
+  if(event.button!==0)return;
+  const rect=pet.getBoundingClientRect();drag={id:event.pointerId,x:event.clientX,y:event.clientY,left:rect.left,top:rect.top,moved:false};
+  pet.setPointerCapture(event.pointerId);
+ });
+ pet.addEventListener('pointermove',event=>{
+  if(!drag||drag.id!==event.pointerId)return;
+  const dx=event.clientX-drag.x,dy=event.clientY-drag.y;
+  if(!drag.moved&&Math.hypot(dx,dy)<5)return;
+  drag.moved=true;bubble.hidden=true;pet.style.cursor='grabbing';
+  placePet({x:drag.left+dx,y:drag.top+dy});
+ });
+ function endDrag(event){
+  if(!drag||drag.id!==event.pointerId)return;
+  if(drag.moved){suppressClickUntil=Date.now()+300;placePet(position,true)}
+  if(pet.hasPointerCapture(event.pointerId))pet.releasePointerCapture(event.pointerId);
+  drag=null;pet.style.cursor='grab';
+ }
+ pet.addEventListener('pointerup',endDrag);pet.addEventListener('pointercancel',endDrag);
+ pet.addEventListener('keydown',event=>{
+  if(!event.altKey||!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key))return;
+  event.preventDefault();const rect=pet.getBoundingClientRect();
+  placePet({x:rect.left+({'ArrowLeft':-16,'ArrowRight':16}[event.key]||0),y:rect.top+({'ArrowUp':-16,'ArrowDown':16}[event.key]||0)},true);
+ });
+ addEventListener('resize',()=>{if(position)placePet(position)});
  const statusObserver=new MutationObserver(()=>{const text=$('#statusText')?.textContent||'';pet.dataset.state=text.includes('conectado')?'ready':text.includes('Iniciando')?'starting':text.includes('atención')?'error':'off'});statusObserver.observe($('#statusText'),{childList:true,subtree:true});
  const scope=action('Permisos de Kali',()=>document.dispatchEvent(new CustomEvent('jarvis-open-approval')));scope.id='sessionScope';$('.composer-row').insertBefore(scope,$('.composer-row').children[1]);
  const resources=document.createElement('aside');resources.id='resourcePanel';resources.hidden=true;resources.setAttribute('aria-label','Fuentes y resultados de la conversación');document.body.append(resources);const resourcesButton=action('☷ Fuentes y resultados',()=>{resources.hidden=!resources.hidden;document.body.classList.toggle('resources-visible',!resources.hidden);if(!resources.hidden)renderResources()});resourcesButton.id='resourcesButton';$('main>header').append(resourcesButton);

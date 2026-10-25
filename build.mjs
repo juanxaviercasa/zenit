@@ -55,3 +55,5 @@ await copyFile('media-recovery.js','public/media-recovery.js');
 await copyFile('media-library.js','public/media-library.js');
 
 await copyFile('coding-models.js','public/coding-models.js');
+
+await copyFile('pet-position.js','public/pet-position.js');

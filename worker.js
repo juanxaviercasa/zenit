@@ -1,3 +1,4 @@
+import {runInferenceJob} from './inference-jobs.js';
 import {codingProfile} from './coding-models.js';
 import {runner,router,media} from './runner-template.js';
 import {profiles,publicCatalog} from './catalog.js';
@@ -179,6 +180,7 @@ export class KaggleEngine {
       if(!Array.isArray(body.messages)||body.messages.length>200)return json({detail:'Mensajes inválidos'},400);
       this.generating=true;
       try{
+        if(s.profile==='coding_eval_27b')return await runInferenceJob(s.origin,s.key,body);
         const upstream=await fetch(s.origin+'/v1/chat/completions',{method:'POST',headers:{'Authorization':'Bearer '+s.key,'Content-Type':'application/json'},body:JSON.stringify({...body,stream:false}),signal:AbortSignal.timeout(115000),redirect:'manual'});
         const content=await upstream.text();
         try{return json(JSON.parse(content),upstream.status)}catch{return json({detail:'El túnel no devolvió una respuesta válida. Revisa si Kaggle sigue activo.'},502)}

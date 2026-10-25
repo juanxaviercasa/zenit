@@ -274,3 +274,11 @@ test('coding task gate pairs heavy models with their exact running profile',asyn
  assert.equal((await worker.fetch(request('unknown'),env)).status,400);
  assert.equal(delivered,1);
 });
+
+test('27B chat routes through short asynchronous inference requests',async()=>{
+ const {e,data}=engine(),original=globalThis.fetch;
+ data.set('session',{phase:'ready',profile:'coding_eval_27b',lastSeen:Date.now(),origin:'https://a.trycloudflare.com',key:'private',models:['qwen-coder-eval-27b:latest']});
+ try{globalThis.fetch=async(url,o)=>{assert.match(url,/\/v1\/chat\/jobs\/[a-f0-9]{32}$/);assert.equal(o.method,'POST');assert.equal(o.headers.Authorization,'Bearer private');return Response.json({id:url.split('/').at(-1),status:'complete',result:{choices:[{message:{content:'done'}}]}})};
+ const r=await e.fetch(new Request('https://jarvis.example.com/api/chat/completions',{method:'POST',body:JSON.stringify({messages:[{role:'user',content:'repair'}]})}));assert.equal(r.status,200);assert.equal((await r.json()).choices[0].message.content,'done');assert.equal(e.generating,false);
+ }finally{globalThis.fetch=original}
+});
