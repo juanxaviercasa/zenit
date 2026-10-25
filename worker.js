@@ -167,7 +167,7 @@ export class KaggleEngine {
         try{return json(await upstream.json(),upstream.status)}catch{return json({detail:'El motor multimedia no devolvió una respuesta válida'},502)}
       }catch{return json({detail:'No se pudo contactar con el motor multimedia'},504)}
     }
-    if(!['chat','coding','browser','research'].includes(s.profile||'chat'))return json({detail:'Cambia al perfil de conversación para usar chat o dictado.'},409);
+    if(!['chat','coding','browser','research','cyber'].includes(s.profile||'chat'))return json({detail:'Cambia al perfil de conversación para usar chat o dictado.'},409);
     if(path==='/api/models'&&method==='GET')return json({data:[{id:'jarvis-auto-router'},...s.models.map(id=>({id}))]});
     if(path==='/api/chat/completions'&&method==='POST'){
       s.lastActivity=Date.now();await this.ctx.storage.put('session',s);
@@ -213,7 +213,7 @@ export class KaggleEngine {
     const s={runId,key,profile,kernel,pool:profile==='video_ltx'?null:(poolToken?pool:null),phase:'starting',message:'Kaggle está en cola o preparando modelos. Puede tardar varios minutos.',startedAt:Date.now(),lastSeen:0,models:[]};
     await this.ctx.storage.put('session',s);
     s.lastActivity=Date.now();s.maxSessionSeconds=Math.min(10800,Math.max(600,Number(this.env.SESSION_TIMEOUT_SECONDS)||3600));s.idleSeconds=900;await this.ctx.storage.put('session',s);
-    const config={runId,key,profile,idleSeconds:900,maxSessionSeconds:s.maxSessionSeconds,callback:this.env.APP_ORIGIN+'/api/internal/heartbeat'};
+    const config={runId,key,profile,checkpoint:profiles[profile].checkpoint,idleSeconds:900,maxSessionSeconds:s.maxSessionSeconds,callback:this.env.APP_ORIGIN+'/api/internal/heartbeat'};
     const encoded=btoa(JSON.stringify(config));
     const source=`import base64,json\nRUN_CONFIG=json.loads(base64.b64decode('${encoded}'))\nROUTER_SOURCE=${JSON.stringify(template.router||router)}\nMEDIA_SOURCE=${JSON.stringify(template.media||media)}\n`+(template.runner||runner);
     const [owner,slug]=kernel.split('/');

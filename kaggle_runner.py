@@ -107,6 +107,24 @@ def wait_http(url, timeout=90, headers=None):
     raise RuntimeError('Un servicio no respondió durante el arranque')
 
 
+def select_gguf_checkpoint(files, checkpoint):
+    """Select the server-pinned variant; never silently substitute a larger model."""
+    name = checkpoint.get('filename', '')
+    size = checkpoint.get('bytes')
+    if not isinstance(name, str) or Path(name).name != name or not isinstance(size, int) or size <= 0:
+        raise ValueError('Configuración de checkpoint inválida')
+    matches = sorted(p for p in files if Path(p).name == name)
+    if not matches:
+        raise RuntimeError('Falta el checkpoint exacto configurado: ' + name)
+    chosen = matches[0]
+    if os.path.getsize(chosen) != size:
+        raise RuntimeError('Tamaño de checkpoint inesperado: ' + name)
+    with open(chosen, 'rb') as source:
+        if source.read(4) != b'GGUF':
+            raise RuntimeError('El archivo no tiene una cabecera GGUF válida: ' + name)
+    return chosen
+
+
 def prepare_chat():
     global message, model_names
     import requests
@@ -127,26 +145,43 @@ def prepare_chat():
     wait_http('http://127.0.0.1:11434/api/tags')
     message = 'Registrando el especialista seleccionado'
     files = glob.glob('/kaggle/input/**/*.gguf', recursive=True)
-    specialist = {'coding': ('qwen-coder', 'coder'), 'browser': ('hermes-agent', 'hermes'), 'chat': ('qwen-chat', 'qwen'), 'research': ('qwen-research', 'qwen')}[RUN_CONFIG.get('profile', 'chat')]
+    specialist = {'coding': ('qwen-coder', 'coder'), 'browser': ('hermes-agent', 'hermes'), 'chat': ('qwen-chat', 'qwen'), 'research': ('qwen-research', 'qwen'), 'cyber': ('whiterabbit-cyber', 'whiterabbit')}[RUN_CONFIG.get('profile', 'chat')]
     for alias, pattern in [specialist]:
-        candidates = [p for p in files if pattern in p.lower() and (not re.search(r'-\d{5}-of-\d{5}\.gguf$', p) or '-00001-of-' in p)]
-        if not candidates:
-            continue
-        chosen = min(candidates, key=os.path.getsize)
+        if RUN_CONFIG.get('checkpoint'):
+            chosen = select_gguf_checkpoint(files, RUN_CONFIG['checkpoint'])
+        else:
+            candidates = [p for p in files if pattern in p.lower() and (not re.search(r'-\d{5}-of-\d{5}\.gguf$', p) or '-00001-of-' in p)]
+            if not candidates:
+                continue
+            chosen = min(candidates, key=os.path.getsize)
+        print('Checkpoint seleccionado:', Path(chosen).name, os.path.getsize(chosen), 'bytes', flush=True)
         modelfile = Path('/kaggle/working/Modelfile-' + alias)
         context = 8192 if alias == 'qwen-coder' else 4096
         modelfile.write_text('FROM "' + chosen + '"\nPARAMETER num_ctx ' + str(context) + '\nPARAMETER temperature 0.2\n')
+        if alias == 'whiterabbit-cyber':
+            # Canonical Ollama ChatML, matching upstream DeepHat message delimiters.
+            template = '{{- range .Messages }}<|im_start|>{{ .Role }}\n{{ .Content }}<|im_end|>\n{{ end }}<|im_start|>assistant\n'
+            with modelfile.open('a') as out:
+                out.write('TEMPLATE """' + template + '"""\nPARAMETER stop "<|im_start|>"\nPARAMETER stop "<|im_end|>"\n')
         command(['ollama', 'create', alias, '-f', str(modelfile)], timeout=900)
+        if RUN_CONFIG.get('checkpoint'):
+            info = requests.post('http://127.0.0.1:11434/api/show', json={'model':alias}, timeout=20)
+            info.raise_for_status()
+            details = info.json().get('details', {})
+            selected = {'filename':Path(chosen).name,'bytes':os.path.getsize(chosen),'alias':alias,'context':context,'details':{k:details.get(k) for k in ('parameter_size','quantization_level','family')},'template':'chatml' if alias == 'whiterabbit-cyber' else 'automatic'}
+            import json
+            Path('/kaggle/working/selected-model.json').write_text(json.dumps(selected,indent=2))
+            print('Modelo verificado:', json.dumps(selected), flush=True)
     model_names = [m['name'] for m in requests.get('http://127.0.0.1:11434/api/tags', timeout=10).json().get('models', [])]
     if not model_names:
         raise RuntimeError('No se encontraron modelos GGUF compatibles en los datasets vinculados')
     message = 'Cargando el especialista en GPU para la primera consulta'
     preferred = next((name for name in model_names if name.split(':')[0] == 'qwen-coder'), model_names[0])
     warmed = requests.post('http://127.0.0.1:11434/api/generate', json={
-        'model': preferred, 'prompt': '', 'stream': False, 'keep_alive': '15m'
+        'model': preferred, 'prompt': 'Responde únicamente: listo.', 'stream': False, 'keep_alive': '15m', 'options': {'num_predict': 8, 'temperature': 0}
     }, timeout=(10, 300))
     warmed.raise_for_status()
-    if warmed.json().get('error'):
+    if warmed.json().get('error') or not str(warmed.json().get('response', '')).strip():
         raise RuntimeError('El modelo no pudo cargarse en memoria')
     check_stop()
 
@@ -174,7 +209,7 @@ try:
     cloudflared = Path('/kaggle/working/cloudflared')
     command(['curl', '-fLsS', 'https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64', '-o', str(cloudflared)])
     cloudflared.chmod(0o700)
-    if profile in ('chat', 'coding', 'browser', 'research'):
+    if profile in ('chat', 'coding', 'browser', 'research', 'cyber'):
         server = prepare_chat()
     else:
         message = 'Preparando FLUX para imágenes' if profile == 'image' else ('Preparando LTX-2.5 con audio' if profile == 'video_ltx' else 'Preparando Wan para video')

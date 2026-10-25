@@ -230,3 +230,12 @@ test('LTX uses the primary account dedicated notebook and owned datasets',async(
  assert.match(launch.text,/def prepare_ltx/);
  assert.equal(launch.isPrivate,true);
 });
+
+test('cybersecurity mounts the existing 7B dataset and pins the exact checkpoint',async()=>{
+ const {e,data}=engine();let launch;e.kaggle=async(method,body)=>{launch=body;return {versionNumber:1}};
+ await e.start({profile:'cyber'});
+ assert.deepEqual(launch.datasetDataSources,['juanxaviercasa/whiterabbitneo-cyber-warfare-suite-gguf']);
+ const encoded=launch.text.match(/base64.b64decode\('([^']+)'\)/)[1];const config=JSON.parse(atob(encoded));
+ assert.equal(config.checkpoint.filename,'WhiteRabbitNeo_WhiteRabbitNeo-V3-7B-Q4_K_M.gguf');assert.equal(config.checkpoint.bytes,4683074752);
+ assert.equal(profiles.coding.checkpoint.bytes,8988111200);assert.equal(data.get('session').profile,'cyber');
+});
