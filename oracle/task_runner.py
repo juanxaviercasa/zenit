@@ -159,7 +159,8 @@ async def execute(job):
         emit('step', 'Creando un contenedor independiente para esta tarea')
         project = Path(os.environ['JARVIS_DATA_DIR'])/'workspaces'/job['id']
         project.mkdir(parents=True, exist_ok=True)
-        project.chmod(0o770)  # Parent remains private; access is scoped to this project.
+        project.chmod(0o777)  # SDK enters before its health check; private parent blocks host users.
+        # Narrow to 0770 immediately after startup, before any model action.
         os.environ['SESSION_API_KEY'] = secrets.token_hex(32)
         arch = 'linux/arm64' if platform.machine().lower() in ('aarch64', 'arm64') else 'linux/amd64'
         with DockerWorkspace(server_image=image, platform=arch, volumes=[str(project)+':/workspace']) as workspace:
