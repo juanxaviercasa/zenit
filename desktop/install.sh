@@ -2,19 +2,23 @@
 set -eu
 if [ "$(id -u)" -eq 0 ]; then echo 'Instala como usuario normal, sin sudo.'; exit 1; fi
 source_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-target="$HOME/.local/share/jarvis-desktop-0.2.0"
-mkdir -p "$target" "$HOME/.local/share/applications"
+install_home="${JARVIS_INSTALL_HOME:-$HOME}"
+version=$(ELECTRON_RUN_AS_NODE=1 "$source_dir/jarvis-bin" -e 'process.stdout.write(require(process.argv[1]).version)' "$source_dir/resources/app/package.json")
+case "$version" in ''|*[!0-9.]*) echo 'Versión de aplicación inválida'; exit 1;; esac
+target="$install_home/.local/share/jarvis-desktop-$version"
+mkdir -p "$target" "$install_home/.local/share/applications"
 cp -a "$source_dir/." "$target/"
-cat > "$HOME/.local/share/applications/jarvis-desktop.desktop" <<DESKTOP
+test -x "$target/jarvis-desktop" || { echo "No se encuentra el ejecutable instalado"; exit 1; }
+cat > "$install_home/.local/share/applications/jarvis-desktop.desktop" <<DESKTOP
 [Desktop Entry]
 Type=Application
 Name=JARVIS Desktop
 Comment=Proyectos locales, autoguardado y JARVIS web
-Exec="$target/jarvis-desktop-0.2.0"
+Exec="$target/jarvis-desktop"
 Icon=$target/icon.svg
 Terminal=false
 Categories=Development;
 StartupNotify=true
 DESKTOP
-chmod 755 "$HOME/.local/share/applications/jarvis-desktop.desktop"
+chmod 755 "$install_home/.local/share/applications/jarvis-desktop.desktop"
 printf 'Instalado. Abre JARVIS Desktop desde el menú de aplicaciones.\n'

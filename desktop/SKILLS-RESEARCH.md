@@ -19,5 +19,4 @@ Una habilidad es una guía de trabajo. MCP conecta herramientas y servicios; no
 reemplaza el modelo ni concede acceso a archivos. Cargar instrucciones no convierte
 por sí solo un modelo en un agente autónomo ni demuestra mejores resultados.
 
-«Highfield» quedó pendiente de identificación: se solicitó al usuario el enlace
-exacto. No se incorporó un repositorio con ese nombre por conjetura.
+El usuario identificó «Highfield» como https://github.com/higgsfield-ai/higgsfield. Su README describe un framework Apache-2.0 para orquestación GPU y entrenamiento distribuido, con integración GitHub y nodos Ubuntu/SSH. Se revisó y no se incorporó: no es una biblioteca de habilidades ni aporta directamente el flujo de desarrollo web local de esta etapa.
