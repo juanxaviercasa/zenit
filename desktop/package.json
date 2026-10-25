@@ -1,6 +1,6 @@
 {
   "name": "jarvis-desktop",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "private": true,
   "description": "JARVIS Desktop para proyectos locales",
   "main": "main.cjs",
