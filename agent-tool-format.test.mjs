@@ -17,3 +17,8 @@ test('pure JSON sequences preserve quoted braces and reject trailing prose',()=>
  assert.equal(JSON.parse(r.choices[0].message.tool_calls[0].function.arguments).file_text,'{ "quoted" }');
  for(const invalid of [text+' listo','{"name":"file_editor","arguments":{',text+'\n{"name":"undeclared","arguments":{}}'])assert.equal(normalizeAgentTools(fixture(invalid),tools).choices[0].finish_reason,'stop');
 });
+
+test('length-limited tool text is not upgraded to an executable tool call',()=>{
+ const response={choices:[{finish_reason:'length',message:{content:'{"name":"execute","arguments":{"command":"partial"}}'}}]};
+ const before=structuredClone(response);assert.deepEqual(normalizeAgentTools(response,[{function:{name:'execute'}}]),before);
+});

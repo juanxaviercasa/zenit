@@ -22,6 +22,8 @@ export default {
       if(path==='/api/internal/heartbeat')return engine.fetch(request);
       if(path==='/api/internal/agents/heartbeat'){
         if(request.method!=='POST'||!env.AGENT_BRIDGE_TOKEN||!await equal(request.headers.get('Authorization'),'Bearer '+env.AGENT_BRIDGE_TOKEN))return json({detail:'No autorizado'},401);
+        const heartbeat=await request.clone().json().catch(()=>({}));
+        if(typeof heartbeat.busy==='boolean')await engine.fetch(new Request(u.origin+'/api/activity',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(heartbeat.busy?{leaseSeconds:60}:{releaseLease:true})}));
         return workspace.fetch(request);
       }
       if(path==='/api/internal/llm/chat/completions'){
@@ -136,7 +138,7 @@ export class KaggleEngine {
       }catch{return json({detail:'Kaggle aún no permite leer el registro de esta ejecución. No se ha reiniciado el motor.'},503)}
     }
     if(path==='/api/activity'&&method==='POST'){
-      const session=await this.ctx.storage.get('session');if(session?.phase==='ready'){session.lastActivity=Date.now();const b=await request.json().catch(()=>({}));if(b.leaseSeconds)session.busyUntil=Date.now()+Math.min(960,Math.max(0,Number(b.leaseSeconds)||0))*1000;await this.ctx.storage.put('session',session)}return json({ok:true});
+      const session=await this.ctx.storage.get('session');if(session?.phase==='ready'){const b=await request.json().catch(()=>({}));if(b.releaseLease===true){session.busyUntil=null;await this.ctx.storage.put('session',session);return json({ok:true})}session.lastActivity=Date.now();if(b.leaseSeconds)session.busyUntil=Date.now()+Math.min(960,Math.max(0,Number(b.leaseSeconds)||0))*1000;await this.ctx.storage.put('session',session)}return json({ok:true});
     }
     if(path==='/api/status'&&method==='GET')return this.status();
     if(path==='/api/start'&&method==='POST'){

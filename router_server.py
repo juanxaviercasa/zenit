@@ -302,12 +302,13 @@ def generate(body):
             except (ValueError, TypeError):
                 raise ValueError('La propuesta sigue siendo inválida tras un reintento; no se envió ningún comando')
         content = json.dumps(validated, ensure_ascii=False)
-    calls = [] if command_task else data.get('message', {}).get('tool_calls', [])
-    if not calls:
+    truncated = data.get('done_reason') == 'length'
+    calls = [] if command_task or truncated else data.get('message', {}).get('tool_calls', [])
+    if not calls and not truncated:
         calls = textual_tool_calls(content, body.get('tools', []))
         if calls:
             content = ''
-    if not content and not calls:
+    if not content and not calls and not truncated:
         raise ValueError('El modelo no devolvió contenido')
     message = {'role': 'assistant', 'content': content}
     if calls:
@@ -316,10 +317,14 @@ def generate(body):
                                      'name': c['function']['name'],
                                      'arguments': json.dumps(c['function'].get('arguments', {}))}}
                                 for i, c in enumerate(calls)]
-    return {'id': 'chatcmpl-' + str(time.time_ns()), 'object': 'chat.completion',
+    result = {'id': 'chatcmpl-' + str(time.time_ns()), 'object': 'chat.completion',
             'created': int(time.time()), 'model': model,
             'choices': [{'index': 0, 'message': message,
-                         'finish_reason': 'tool_calls' if calls else 'stop'}]}
+                         'finish_reason': 'length' if truncated else 'tool_calls' if calls else 'stop'}]}
+    counts = (data.get('prompt_eval_count'), data.get('eval_count'))
+    if all(type(n) is int and n >= 0 for n in counts):
+        result['usage'] = {'prompt_tokens':counts[0], 'completion_tokens':counts[1], 'total_tokens':sum(counts)}
+    return result
 
 
 def validate_chat(raw):

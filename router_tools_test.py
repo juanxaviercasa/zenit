@@ -18,6 +18,15 @@ class ToolCompatibilityTest(unittest.TestCase):
             self.assertEqual(router.textual_tool_calls(text,TOOLS),[])
         self.assertEqual(router.textual_tool_calls('<tools>{"name":"ejecutar","arguments":{}}</tools>',[]),[])
 
+    def test_truncated_output_never_becomes_an_executable_tool_and_reports_usage(self):
+        response=Mock();response.json.return_value={'message':{'content':'{"name":"ejecutar","arguments":{"codigo":"partial"}}'},'done_reason':'length','prompt_eval_count':120,'eval_count':64}
+        with patch.object(router,'available_models',return_value=['qwen-coder-eval-27b:latest']),patch.object(router.requests,'post',return_value=response):
+            result=router.generate({'messages':[{'role':'user','content':'Calcula'}],'tools':TOOLS})
+        choice=result['choices'][0]
+        self.assertEqual(choice['finish_reason'],'length')
+        self.assertNotIn('tool_calls',choice['message'])
+        self.assertEqual(result['usage'],{'prompt_tokens':120,'completion_tokens':64,'total_tokens':184})
+
 class CyberProfileTest(unittest.TestCase):
     def test_specialist_uses_evidence_instructions_and_lower_temperature(self):
         response=Mock();response.json.return_value={'message':{'content':'{"argv":["pwd"],"cwd":".","timeout":30}'}}

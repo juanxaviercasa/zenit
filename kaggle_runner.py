@@ -125,12 +125,19 @@ def select_gguf_checkpoint(files, checkpoint):
     return chosen
 
 
+def context_for_alias(alias):
+    return {'qwen-coder-eval-27b':32768,'qwen-coder-eval':16384,'qwen-coder':8192}.get(alias,4096)
+
+
 def prepare_chat():
     global message, model_names
     import requests
     command([sys.executable, '-m', 'pip', 'install', '-q', 'openai-whisper', 'pypdf'])
     message = 'Instalando Ollama y el conector de Cloudflare'
-    if not shutil.which('ollama'):
+    validated_ollama = '0.40.11' if RUN_CONFIG.get('profile') == 'coding_eval_27b' else None
+    if validated_ollama:
+        os.environ['OLLAMA_VERSION'] = validated_ollama
+    if not shutil.which('ollama') or validated_ollama:
         if not shutil.which('zstd'):
             command(['apt-get', 'update', '-qq'])
             command(['apt-get', 'install', '-y', '-qq', 'zstd'])
@@ -143,6 +150,8 @@ def prepare_chat():
     ollama_log = open('/kaggle/working/ollama.log', 'w')
     processes.append(subprocess.Popen(['ollama', 'serve'], stdout=ollama_log, stderr=subprocess.STDOUT, start_new_session=True))
     wait_http('http://127.0.0.1:11434/api/tags')
+    if validated_ollama and requests.get('http://127.0.0.1:11434/api/version', timeout=10).json().get('version') != validated_ollama:
+        raise RuntimeError('La versión de Ollama no coincide con la validada para 27B')
     message = 'Registrando el especialista seleccionado'
     files = glob.glob('/kaggle/input/**/*.gguf', recursive=True)
     specialist = {'coding': ('qwen-coder', 'coder'), 'coding_eval': ('qwen-coder-eval', 'qwen'), 'coding_eval_14b': ('qwen-coder-reference', 'coder'), 'coding_eval_27b': ('qwen-coder-eval-27b', 'qwen'), 'browser': ('hermes-agent', 'hermes'), 'chat': ('qwen-chat', 'qwen'), 'research': ('qwen-research', 'qwen'), 'cyber': ('whiterabbit-cyber', 'whiterabbit')}[RUN_CONFIG.get('profile', 'chat')]
@@ -156,7 +165,7 @@ def prepare_chat():
             chosen = min(candidates, key=os.path.getsize)
         print('Checkpoint seleccionado:', Path(chosen).name, os.path.getsize(chosen), 'bytes', flush=True)
         modelfile = Path('/kaggle/working/Modelfile-' + alias)
-        context = 16384 if alias in ('qwen-coder-eval','qwen-coder-eval-27b') else 8192 if alias == 'qwen-coder' else 4096
+        context = context_for_alias(alias)
         modelfile.write_text('FROM "' + chosen + '"\nPARAMETER num_ctx ' + str(context) + '\nPARAMETER temperature 0.2\n')
         if alias == 'whiterabbit-cyber':
             # Canonical Ollama ChatML, matching upstream DeepHat message delimiters.

@@ -1,7 +1,7 @@
 // Only the authenticated agent adapter interprets explicit, declared tool envelopes.
 export function normalizeAgentTools(result, tools = []) {
  const choice=result?.choices?.[0], message=choice?.message;
- if(!message || message.tool_calls?.length || typeof message.content!=='string')return result;
+ if(choice?.finish_reason==='length' || !message || message.tool_calls?.length || typeof message.content!=='string')return result;
  const text=message.content.trim(), blocks=[...text.matchAll(/```json\s*([\s\S]*?)```/g)];
  if(blocks.length>20 || (blocks.length && text.replace(/```json\s*[\s\S]*?```/g,'').trim()))return result;
  const allowed=new Set(Array.isArray(tools)?tools.map(t=>t?.function?.name).filter(n=>typeof n==='string'):[]);

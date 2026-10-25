@@ -13,4 +13,12 @@ class SelectionTest(unittest.TestCase):
    with self.assertRaisesRegex(RuntimeError,'cabecera'):choose([str(wanted)],config)
  def test_no_path_override(self):
   with self.assertRaises(ValueError):choose([],{'filename':'../file.gguf','bytes':1})
+class ContextBudgetTest(unittest.TestCase):
+ def test_profile_contexts_are_bounded_and_independent(self):
+  fn=next(n for n in module.body if isinstance(n,ast.FunctionDef) and n.name=='context_for_alias')
+  ns={};exec(compile(ast.Module(body=[fn],type_ignores=[]),'context','exec'),ns);context=ns['context_for_alias']
+  self.assertEqual(context('qwen-coder-eval-27b'),32768)
+  self.assertEqual(context('qwen-coder-eval'),16384)
+  self.assertEqual(context('qwen-coder'),8192)
+  self.assertEqual(context('hermes-agent'),4096)
 if __name__=='__main__':unittest.main()

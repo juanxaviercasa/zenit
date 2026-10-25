@@ -282,3 +282,10 @@ test('27B chat routes through short asynchronous inference requests',async()=>{
  const r=await e.fetch(new Request('https://jarvis.example.com/api/chat/completions',{method:'POST',body:JSON.stringify({messages:[{role:'user',content:'repair'}]})}));assert.equal(r.status,200);assert.equal((await r.json()).choices[0].message.content,'done');assert.equal(e.generating,false);
  }finally{globalThis.fetch=original}
 });
+
+test('agent heartbeat maintains a short lease only while tasks are active',async()=>{
+ const {e,data,env}=engine();let activity;
+ env.AGENT_BRIDGE_TOKEN='bridge';env.ENGINE={idFromName:()=>1,get:()=>({fetch:async r=>{if(new URL(r.url).pathname==='/api/activity')activity=await r.json();return Response.json({ok:true})}})};
+ for(const busy of [true,false]){const r=await worker.fetch(new Request(env.APP_ORIGIN+'/api/internal/agents/heartbeat',{method:'POST',headers:{Authorization:'Bearer bridge'},body:JSON.stringify({origin:'https://oracle.trycloudflare.com',busy})}),env);assert.equal(r.status,200);assert.deepEqual(activity,busy?{leaseSeconds:60}:{releaseLease:true})}
+ data.set('session',{phase:'ready',lastActivity:123,busyUntil:9999});await e.fetch(new Request(env.APP_ORIGIN+'/api/activity',{method:'POST',body:JSON.stringify({releaseLease:true})}));assert.equal(data.get('session').lastActivity,123);assert.equal(data.get('session').busyUntil,null);
+});
