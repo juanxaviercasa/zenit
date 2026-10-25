@@ -6,6 +6,7 @@ import os
 import re
 import secrets
 import signal
+import shutil
 import subprocess
 import sys
 import time
@@ -26,6 +27,35 @@ VIDEO_PRESETS = {
     'draft': {'width': 320, 'height': 192, 'frames': 9, 'steps': 8},
     'standard': {'width': 640, 'height': 384, 'frames': 17, 'steps': 20},
 }
+
+
+def stage_video_checkpoint(source, target_dir=Path('/kaggle/temp/jarvis-wan-cache')):
+    """Read a large network-mounted checkpoint sequentially before mmap loading."""
+    source = Path(source)
+    target_dir.mkdir(parents=True, exist_ok=True)
+    target = target_dir/source.name
+    size = source.stat().st_size
+    if target.is_file() and target.stat().st_size == size:
+        return target
+    if shutil.disk_usage(target_dir).free < size + 1024**3:
+        raise RuntimeError('Falta espacio temporal para preparar el codificador Wan')
+    pending = target.with_suffix(target.suffix + '.partial')
+    copied, last = 0, -1
+    try:
+        with source.open('rb') as reader, pending.open('wb') as writer:
+            while chunk := reader.read(64*1024**2):
+                writer.write(chunk)
+                copied += len(chunk)
+                part = copied//(512*1024**2)
+                if part != last:
+                    print(f'JARVIS lectura codificador: {copied}/{size} bytes', flush=True)
+                    last = part
+        if copied != size:
+            raise RuntimeError('Lectura incompleta del codificador Wan')
+        pending.replace(target)
+    finally:
+        pending.unlink(missing_ok=True)
+    return target
 
 
 @app.middleware('http')
@@ -130,7 +160,7 @@ def generate_video(job):
     settings = VIDEO_PRESETS[job.get('preset', 'standard')]
     checkpoint = find_file('Wan2.2_VAE.pth').parent
     target = ROOT / ('jarvis-' + job['id'] + '.mp4')
-    launch = "import sys; sys.path.insert(0, '/kaggle/working'); from media_engine import configure_wan; configure_wan(); import runpy; runpy.run_path('generate.py', run_name='__main__')"
+    launch = "import sys,faulthandler; faulthandler.dump_traceback_later(120, repeat=True); sys.path.insert(0, '/kaggle/working'); from media_engine import configure_wan; configure_wan(); import runpy; runpy.run_path('generate.py', run_name='__main__')"
     args = [sys.executable, '-c', launch, '--task', 'ti2v-5B', '--size', str(settings['width'])+'*'+str(settings['height']),
             '--ckpt_dir', str(checkpoint), '--offload_model', 'True', '--convert_model_dtype',
             '--t5_cpu', '--frame_num', str(settings['frames']), '--sample_steps', str(settings['steps']),
@@ -173,6 +203,10 @@ def update_video_progress(job):
         elif parts:
             part, total = parts[-1]
             job['stage'] = f'Cargando los pesos de Wan: parte {part} de {total}'
+        elif 'JARVIS lectura codificador:' in tail:
+            counters = re.findall(r'JARVIS lectura codificador: (\d+)/(\d+) bytes', tail)
+            done, total = map(int, counters[-1])
+            job['stage'] = f'Preparando codificador: {done//1024**2}/{total//1024**2} MB leídos'
         elif 'Creating WanModel' in tail:
             job['stage'] = 'Cargando los pesos de Wan'
         elif 'Generating video' in tail:
@@ -240,8 +274,11 @@ def configure_wan():
             self.device = torch.device('cuda:1')
             self.checkpoint_path, self.tokenizer_path = checkpoint_path, tokenizer_path
             print('JARVIS cargando codificador en la segunda T4.', flush=True)
+            checkpoint_path = stage_video_checkpoint(checkpoint_path)
+            print('JARVIS creando estructura del codificador en meta.', flush=True)
             with init_empty_weights():
                 model = t5_module.umt5_xxl(encoder_only=True, return_tokenizer=False, dtype=torch.float16, device='meta').eval().requires_grad_(False)
+            print('JARVIS leyendo índice local del codificador.', flush=True)
             weights = torch.load(checkpoint_path, map_location='cpu', mmap=True, weights_only=True)
             converted = {}
             for number, (key, value) in enumerate(weights.items()):

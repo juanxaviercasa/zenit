@@ -20,3 +20,16 @@ sigue pendiente de prueba. Si Drive falla, descarga antes de apagar Kaggle.
 
 Verificación: 61 pruebas Node y 3 Python multimedia pasan con servicios simulados.
 No sustituyen reproducción y descarga de un clip real ni subida real a Drive.
+
+## Diagnóstico de la ejecución 362010474
+
+La ejecución llegó a listo con dos T4. Tras solicitar un clip rápido, el último
+registro de video fue «cargando codificador en la segunda T4», antes de su primer
+contador de tensores. Se canceló ese intento y Kaggle confirmó CANCEL_ACKNOWLEDGED.
+No produjo un MP4 validado. Se añadió copia secuencial del checkpoint a una caché
+en /kaggle/temp, comprobación de espacio y tamaño, limpieza de copia parcial,
+contadores de bytes y trazas periódicas de bloqueo. Es una hipótesis de corrección
+del acceso al dataset; todavía necesita una ejecución real.
+
+El guardado de PNG en Drive sí se comprobó con el resultado real de FLUX: creación
+y posterior listado con el conector existente. No se cambiaron permisos del archivo.
