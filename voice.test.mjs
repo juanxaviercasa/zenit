@@ -63,7 +63,7 @@ test('attachments accept source files, preserve newlines and reject binary or ov
  const nodes={},events=[];const $=s=>nodes[s]??=node();
  const context=vm.createContext({$,ready:false,busy:false,activeProfile:'chat',dictation:null,transcribing:false,attachments:[],catalog:[],mediaCache:new Map(),document:{createElement:node,createTextNode:t=>t,addEventListener(){}}});
  const tools=html.split('// Tools and long-running')[1].split('renderHistory();render();connect();')[0];
- vm.runInContext('// Tools and long-running'+tools,context);
+ vm.runInContext(html.match(/function supportsDictation\(profile\)\{[^\n]+/)[0]+'\n// Tools and long-running'+tools,context);
  $('#files').files=[{name:'test.py',size:20,text:async()=>'print("hello")\n'}];
  await $('#files').onchange();
  const composed=vm.runInContext('composeMessage("Revisa")',context);

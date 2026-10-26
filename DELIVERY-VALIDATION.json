@@ -1,0 +1,70 @@
+{
+  "account": "xaviercabello",
+  "advanced": {
+    "notebook": "jarvis-advanced-engine",
+    "version": 1,
+    "finalStatus": "COMPLETE",
+    "runtime": {
+      "ollamaVersion": "0.40.11",
+      "models": [
+        {
+          "name": "qwen-coder-eval-27b:latest",
+          "size": 18828325025,
+          "size_vram": 18828325025,
+          "context_length": 32768
+        }
+      ],
+      "gpuSnapshot": [
+        "Tesla T4, 15360, 8857",
+        "Tesla T4, 15360, 9353"
+      ]
+    }
+  },
+  "chat": {
+    "notebook": "jarvis-chat-engine",
+    "model": "qwen-chat:latest",
+    "reply": {
+      "suma": 42,
+      "idioma": "español"
+    }
+  },
+  "voice": {
+    "syntheticInput": true,
+    "elapsedSeconds": 55.7,
+    "responseBytes": 378240,
+    "responseSeconds": 7.88,
+    "events": [
+      {
+        "type": "status",
+        "text": "Preparando los modelos de voz…"
+      },
+      {
+        "type": "ready",
+        "sampleRate": 24000
+      },
+      {
+        "type": "interrupt"
+      },
+      {
+        "type": "interrupt"
+      },
+      {
+        "type": "interrupt"
+      }
+    ]
+  },
+  "browser": {
+    "task": "ab60652b-8ddd-418f-bcf4-20f1e9572342",
+    "status": "error",
+    "visited": [
+      "https://docs.python.org/3/library/json.html",
+      "https://docs.python.org/3/library/pathlib.html"
+    ],
+    "limitation": "Did not verify Path.exists return description; remains experimental"
+  },
+  "tests": {
+    "node": 103,
+    "oracleController": 10,
+    "desktop": 19
+  }
+}

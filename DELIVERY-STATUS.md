@@ -13,12 +13,12 @@ Este documento resume el estado vigente. Los informes de evaluación describen e
 | GitHub y Drive | OAuth y lectura real de repositorios/archivos | No implica acceso general a cualquier archivo de Drive o repo privado |
 | Kali local | Conector y consola; permisos explícitos por modo | Ejecuta con los permisos del usuario local y depende del conector abierto |
 | Navegador remoto | Navegación y capturas reales en Oracle | Experimental: la prueba de dos documentos no completó toda la verificación |
-| Dictado | Grabación a Whisper y controles de cancelación; 11 regresiones de voz | Las mejoras recientes necesitan prueba con micrófono físico |
+| Dictado | Grabación a Whisper y controles de cancelación; 11 regresiones de voz | Ruta de archivo a Whisper verificada con voz sintética; micrófono físico pendiente |
 | Música, OCR y búsqueda documental con citas | Pendientes | No se presentan como funciones disponibles |
 
 ## Distribución actual
 
-La cuenta principal conserva sus datasets. La cuenta 4 (`xaviercabello`) tiene lectura del Qwen 2.5 7B privado, que sigue privado; no es una copia de pesos. El motor avanzado se verificó en esa cuenta con dos T4, 66 capas en GPU y contexto 32K. Su ejecución v1 terminó con estado COMPLETE. Los perfiles de conversación y Coder 14B también están asignados a esa cuenta; la validación del nuevo arranque se registra por separado. Las cuentas no se suman como una sola GPU ni eliminan límites del proveedor.
+La cuenta principal conserva sus datasets. La cuenta 4 (`xaviercabello`) tiene lectura del Qwen 2.5 7B privado, que sigue privado; no es una copia de pesos. El motor avanzado se verificó en esa cuenta con dos T4, 66 capas en GPU y contexto 32K. Su ejecución v1 terminó con estado COMPLETE. Conversación Qwen 7B también arrancó en esa cuenta y respondió correctamente la prueba JSON (17+25=42, idioma español). Coder 14B está asignado; su nuevo arranque se registra por separado. Las cuentas no se suman como una sola GPU ni eliminan límites del proveedor.
 
 ## Uso y guardado
 
@@ -29,6 +29,10 @@ La cuenta principal conserva sus datasets. La cuenta 4 (`xaviercabello`) tiene l
 5. El historial del chat puede ser local al navegador. Un proyecto sincronizado y un archivo multimedia guardado en Drive tienen persistencia distinta. Vincular Drive no guarda automáticamente cualquier archivo subido.
 6. Apaga la IA para liberar recursos. El heartbeat se consulta cada 30 segundos; las tareas activas renuevan una concesión corta. La cuota se consulta al pulsar Actualizar, no cada cinco segundos.
 7. Si un arranque queda sin confirmar, comprueba su cierre en Kaggle. El botón de reconciliación solo confirma estados terminales del mismo notebook; no lanza otra sesión.
+
+## Prueba de voz sintética
+
+El WebSocket autenticado de Oracle procesó voz sintetizada en español mediante Whisper → Qwen/Kaggle → Kokoro y devolvió 378240 bytes PCM de 24 kHz (7,88 segundos). La carga de un WAV desde la web también llegó a Whisper. La transcripción sintetizada tuvo errores: esto valida el transporte, no precisión acústica ni el micrófono físico.
 
 ## Cierre pendiente
 
