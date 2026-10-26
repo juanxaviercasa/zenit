@@ -6,7 +6,7 @@ Aplicación personal en https://jarvis.forjavia.site con espacios separados de c
 
 ## Desktop Linux x64
 
-[Descargar JARVIS Desktop 0.2.3 y SHA256SUMS](https://github.com/juanxaviercasa/jarvis/releases/tag/v0.2.3). Comprueba el hash, extrae el paquete y ejecuta `install.sh` sin sudo. La sesión es independiente de la del navegador. Incluye carpeta local, autoguardado, versiones recuperables, propuestas de IA, habilidades, consola y vista previa HTTP. Consulta [desktop/README.md](desktop/README.md).
+[Descargar JARVIS Desktop 0.2.5 y SHA256SUMS](https://github.com/juanxaviercasa/jarvis/releases/tag/v0.2.5). Comprueba el hash, extrae el paquete y ejecuta `install.sh` sin sudo. La sesión es independiente de la del navegador. Incluye carpeta local, autoguardado, versiones recuperables, propuestas de IA, habilidades, consola y vista previa HTTP. Consulta [desktop/README.md](desktop/README.md).
 
 ## Desarrollo y despliegue
 
