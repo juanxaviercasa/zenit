@@ -62,3 +62,5 @@ await copyFile('pet-state.js','public/pet-state.js');
 await copyFile('pet-motion.css','public/pet-motion.css');
 
 await copyFile('browser-models.js','public/browser-models.js');
+
+await copyFile('studio-state.js','public/studio-state.js');

@@ -17,4 +17,7 @@ test('automatic routing uses task scope and preserves explicit selection',async(
  assert.equal(recommendCodingModel('Explica la arquitectura de este monorepo').profile,'coding_eval_27b');
  assert.equal(recommendCodingModel('').profile,'coding');
  assert.equal(resolveCodingModel('qwen-coder:latest','Refactoriza este proyecto existente').profile,'coding');
+ assert.equal(recommendCodingModel('Corrige esta función: la prueba independiente falla con True').profile,'coding_eval_27b');
+ assert.equal(recommendCodingModel('Repara esta regresión de validación').profile,'coding_eval_27b');
+ assert.equal(resolveCodingModel('qwen-coder:latest','Corrige el bug reproducible').profile,'coding');
 });
