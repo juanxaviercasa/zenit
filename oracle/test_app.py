@@ -132,6 +132,8 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
         process.stdin.drain = AsyncMock()
         process.wait = AsyncMock(return_value=1)
         process.stdout.readline = AsyncMock(side_effect=[
+            b'{"type":"browser_view","text":"{\\"url\\":\\"https://example.com/a\\"}"}\n',
+            b'{"type":"browser_view","text":"{\\"url\\":\\"https://example.com/b\\"}"}\n',
             b'{"type":"result","text":"RESULTADO PARCIAL: una pagina verificada"}\n',
             b'{"type":"incomplete","text":"no se verifico todo"}\n', b''])
         job = {'id': 'partial-browser', 'createdAt': 0, 'kind': 'browser', 'prompt': 'read docs', 'events': [], 'result': None}
@@ -142,6 +144,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(saved['incomplete'])
         self.assertIn('RESULTADO PARCIAL', saved['result'])
         self.assertIn('no verificó todo', saved['stage'])
+        self.assertEqual(saved['visitedUrls'], ['https://example.com/a', 'https://example.com/b'])
 
     async def test_heavy_coding_budget_and_health_activity(self):
         self.assertEqual(self.module.task_timeout_seconds({'kind':'coding','model':'qwen-coder-eval-27b:latest'}),1800)

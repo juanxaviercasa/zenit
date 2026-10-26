@@ -409,12 +409,18 @@ async def run(job):
                         continue
                     if event.get('type') == 'result':
                         job['result'] = str(event.get('text', ''))[:60000]
+                        if job['kind'] == 'browser' and job.get('visitedUrls'):
+                            job['result'] += '\n\nPáginas abiertas registradas por JARVIS:\n' + '\n'.join(job['visitedUrls'])
                     elif event.get('type') == 'incomplete':
                         job['incomplete'] = True
                     elif event.get('type') == 'browser_view':
                         try:
                             view = json.loads(event.get('text', '{}'))
                             job['browser'] = {'url': str(view.get('url', ''))[:2000], 'updatedAt': int(time.time()*1000)}
+                            url = job['browser']['url']
+                            visited = job.get('visitedUrls', [])
+                            if url.startswith(('https://', 'http://')) and url not in visited:
+                                job['visitedUrls'] = (visited + [url])[-20:]
                         except (ValueError, TypeError):
                             pass
                     elif event.get('type') == 'step':

@@ -104,7 +104,9 @@ async def execute(job):
     base = os.environ['JARVIS_LLM_BASE_URL']
     key = os.environ['JARVIS_LLM_TOKEN']
     if job['kind'] == 'browser':
-        from browser_use import Agent, Browser, ChatOpenAI
+        from browser_use import Agent, Browser, ChatOpenAI, Tools
+        from browser_use.agent.views import ActionResult
+        from browser_policy import install_search_policy
         targets = re.findall(r'https?://[^\s<>"\]]+', job['prompt'])
         domains = []
         for target in targets:
@@ -120,8 +122,10 @@ async def execute(job):
             domains.append(host)
         browser = Browser(headless=True, enable_default_extensions=False,
                           **({'allowed_domains': domains} if domains else {}))
-        agent = Agent(task=job['prompt'], llm=ChatOpenAI(model=model, base_url=base, api_key=key, timeout=600, max_retries=2, max_completion_tokens=2048),
-                      browser=browser, use_vision=False, max_actions_per_step=2, max_history_items=6, loop_detection_enabled=True, loop_detection_window=6, max_failures=2, extend_system_message=('Trabaja con pasos verificables. En páginas largas prioriza extract para obtener el texto relevante. Si search_page devuelve solo una firma o encabezado, amplía context_chars a 1200 o usa extract. No repitas la misma búsqueda sin nueva evidencia. Cambia de estrategia tras dos intentos similares. Cuando tengas evidencia de una página, continúa con la siguiente URL del objetivo. No afirmes haber consultado páginas que no abriste.'))
+        tools = Tools()
+        install_search_policy(tools, ActionResult)
+        agent = Agent(tools=tools, task=job['prompt'], llm=ChatOpenAI(model=model, base_url=base, api_key=key, timeout=600, max_retries=2, max_completion_tokens=2048),
+                      browser=browser, use_vision=False, max_actions_per_step=2, max_history_items=10, loop_detection_enabled=True, loop_detection_window=6, max_failures=2, extend_system_message=('Trabaja con pasos verificables. En páginas largas prioriza extract para obtener el texto relevante. Si search_page devuelve solo una firma o encabezado, amplía context_chars a 1200 o usa extract. No repitas la misma búsqueda sin nueva evidencia. Cambia de estrategia tras dos intentos similares. Cuando tengas evidencia de una página, continúa con la siguiente URL del objetivo. No afirmes haber consultado páginas que no abriste.'))
         try:
             async def capture():
                 try:
@@ -145,9 +149,9 @@ async def execute(job):
                 page = await browser.must_get_current_page()
                 await page.goto(targets[0])
             await capture()
-            result = await agent.run(max_steps=12, on_step_end=step)
+            result = await agent.run(max_steps=16, on_step_end=step)
             await capture()
-            if result.is_successful() is False:
+            if result.is_successful() is not True:
                 emit('result', 'RESULTADO PARCIAL · La tarea no superó la verificación del navegador.\n\n' + (result.final_result() or 'No se obtuvo una respuesta verificable.'))
                 emit('incomplete', 'El navegador terminó sin verificar todo el objetivo. Revisa el resultado parcial y las páginas consultadas.')
                 raise RuntimeError('El navegador no pudo completar la tarea')
