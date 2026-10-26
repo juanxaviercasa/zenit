@@ -7,6 +7,7 @@ import contextlib
 import difflib
 import shutil
 import hmac
+import hashlib
 import importlib.metadata
 from functools import lru_cache
 import json
@@ -118,6 +119,7 @@ async def health():
     return {'status': 'ok', 'versions': versions, 'modelConfigured': bool(os.environ.get('JARVIS_LLM_BASE_URL')),
             'voiceEnabled': os.environ.get('VOICE_ENABLED') == '1',
             'codingEnabled': os.environ.get('CODING_ENABLED') == '1',
+            'activeVoiceSessions': sum(not task.done() for task in getattr(sys.modules.get('voice'), 'SESSIONS', [])),
             'activeTasks': sum(not task.done() for task in ACTIVE.values())}
 
 
@@ -227,6 +229,17 @@ def project_paths(root):
             total += size
             files.append(file)
     return files
+
+
+def project_snapshot(root):
+    return {str(file.relative_to(root)): hashlib.sha256(file.read_bytes()).hexdigest()
+            for file in project_paths(root) if file.name != 'JARVIS_CHECK_RESULTS.json'}
+
+
+def project_delta(before, after):
+    return {'added': len(after.keys()-before.keys()), 'deleted': len(before.keys()-after.keys()),
+            'modified': sum(before[name] != after[name] for name in before.keys() & after.keys()),
+            'scope': 'Hasta 1000 archivos y 20 MB; excluye dependencias y resultados internos.'}
 
 
 def safe_project_file(job_id, name):
@@ -384,10 +397,13 @@ def archive_workspace(job):
 async def run(job):
     process = None
     log = None
+    baseline = None
     try:
         async with LIMIT:
             job.update(status='running', stage='Preparando ' + job['kind'], startedAt=int(time.time()*1000))
             save(job)
+            if job['kind'] == 'coding':
+                baseline = await asyncio.to_thread(project_snapshot, ROOT/'workspaces'/job['id'])
             interpreter = {'browser': os.environ.get('JARVIS_BROWSER_PYTHON'),
                            'coding': os.environ.get('JARVIS_CODING_PYTHON')}.get(job['kind']) or sys.executable
             (ROOT/'logs').mkdir(exist_ok=True)
@@ -408,11 +424,19 @@ async def run(job):
                     if not isinstance(event, dict):
                         continue
                     if event.get('type') == 'result':
-                        job['result'] = str(event.get('text', ''))[:60000]
+                        if job.get('verification', {}).get('passed') is not False:
+                            job['result'] = str(event.get('text', ''))[:60000]
                         if job['kind'] == 'browser' and job.get('visitedUrls'):
                             job['result'] += '\n\nPáginas abiertas registradas por JARVIS:\n' + '\n'.join(job['visitedUrls'])
                     elif event.get('type') == 'incomplete':
                         job['incomplete'] = True
+                    elif event.get('type') == 'verification':
+                        verification = json.loads(event.get('text', '{}'))
+                        job['verification'] = verification
+                        if verification.get('passed') is False:
+                            job['result'] = 'Comprobaciones independientes NO aprobadas.\n' + '\n'.join(
+                                'Comando: '+json.dumps(check.get('argv', []))+' · salida '+str(check.get('exitCode'))+'\n'+str(check.get('output', ''))[-12000:]
+                                for check in verification.get('checks', [])[:4])
                     elif event.get('type') == 'browser_view':
                         try:
                             view = json.loads(event.get('text', '{}'))
@@ -428,7 +452,7 @@ async def run(job):
                         job['events'] = (job['events'] + [{'text': job['stage'], 'time': int(time.time()*1000)}])[-100:]
                     save(job)
                 await process.wait()
-            if process.returncode != 0 or job['result'] is None:
+            if process.returncode != 0 or job['result'] is None or job.get('verification', {}).get('passed') is False:
                 raise RuntimeError('El agente no terminó correctamente; revisa el modelo y los servicios de Oracle.')
             if job['kind'] == 'coding':
                 job['artifact'] = await asyncio.to_thread(archive_workspace, job)
@@ -441,7 +465,7 @@ async def run(job):
     except Exception as error:
         if log:
             log.write(('ControllerError: '+type(error).__name__+': '+str(error)[:500]+'\n').encode())
-        job.update(status='error', stage=('El navegador no verificó todo el objetivo. Revisa el resultado parcial.' if job.get('incomplete') else 'El agente falló. Revisa el registro y el estado del motor.'))
+        job.update(status='error', stage=('Comprobaciones no aprobadas. Revisa el informe; los archivos se conservaron.' if job.get('verification', {}).get('passed') is False else 'El navegador no verificó todo el objetivo. Revisa el resultado parcial.' if job.get('incomplete') else 'El agente falló. Revisa el registro y el estado del motor.'))
     finally:
         if process and process.returncode is None:
             with contextlib.suppress(ProcessLookupError):
@@ -452,6 +476,17 @@ async def run(job):
                 with contextlib.suppress(ProcessLookupError):
                     os.killpg(process.pid, signal.SIGKILL)
                 await process.wait()
+        if baseline is not None:
+            with contextlib.suppress(OSError):
+                job['changesSummary'] = project_delta(baseline, await asyncio.to_thread(project_snapshot, ROOT/'workspaces'/job['id']))
+                delta = job['changesSummary']
+                job['result'] = (job.get('result') or '') + '\n\nCambios registrados por JARVIS: '+str(delta['added'])+' añadidos, '+str(delta['modified'])+' modificados, '+str(delta['deleted'])+' eliminados. '+delta['scope']
+        if job['kind'] == 'coding' and not job.get('artifact'):
+            try:
+                job['artifact'] = await asyncio.to_thread(archive_workspace, job)
+            except OSError:
+                job['archiveError'] = True
+                job['result'] = (job.get('result') or '') + '\nNo se pudo preparar el ZIP. Los archivos permanecen en el espacio de trabajo.'
         job['finishedAt'] = int(time.time()*1000)
         job['metrics'] = {'queueMs': max(0, job.get('startedAt', job['finishedAt'])-job['createdAt']),
                           'durationMs': max(0, job['finishedAt']-job.get('startedAt', job['finishedAt'])),

@@ -1,4 +1,5 @@
 import asyncio
+import json
 import importlib.util
 import os
 from pathlib import Path
@@ -146,6 +147,61 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn('no verificó todo', saved['stage'])
         self.assertEqual(saved['visitedUrls'], ['https://example.com/a', 'https://example.com/b'])
 
+    async def test_failed_checks_override_a_positive_summary_and_exit_zero(self):
+        root = Path(self.tmp.name)/'workspaces'/'failed-checks'
+        root.mkdir(parents=True)
+        (root/'work.py').write_text('preserved work')
+        process = Mock(returncode=0)
+        process.stdin.drain = AsyncMock()
+        process.wait = AsyncMock(return_value=0)
+        report = {'passed': False, 'checks': [{'argv': ['python', '-m', 'unittest'], 'exitCode': 1, 'output': 'FAILED (failures=1)'}]}
+        process.stdout.readline = AsyncMock(side_effect=[
+            (json.dumps({'type': 'verification', 'text': json.dumps(report)})+'\n').encode(),
+            b'{"type":"result","text":"Todo aprobado, lo dice el modelo"}\n', b''])
+        job = {'id': 'failed-checks', 'createdAt': 0, 'kind': 'coding', 'prompt': 'fix', 'events': [], 'result': None}
+        with patch.object(self.module.asyncio, 'create_subprocess_exec', AsyncMock(return_value=process)):
+            await self.module.run(job)
+        saved = self.module.load(job['id'])
+        self.assertEqual(saved['status'], 'error')
+        self.assertIn('FAILED (failures=1)', saved['result'])
+        self.assertNotIn('Todo aprobado', saved['result'])
+        self.assertIn('Comprobaciones no aprobadas', saved['stage'])
+        self.assertEqual(saved['changesSummary']['modified'], 0)
+        self.assertTrue(saved['artifact'])
+        with zipfile.ZipFile(Path(self.tmp.name)/'artifacts'/'failed-checks.zip') as z:
+            self.assertEqual(z.read('work.py'), b'preserved work')
+
+    async def test_changed_files_are_measured_independently(self):
+        root = Path(self.tmp.name)/'workspaces'/'delta'
+        root.mkdir(parents=True)
+        (root/'a.py').write_text('old')
+        (root/'delete.py').write_text('delete')
+        (root/'outside').symlink_to('/etc/passwd')
+        before = self.module.project_snapshot(root)
+        self.assertNotIn('outside', before)
+        (root/'a.py').write_text('new')
+        (root/'delete.py').unlink()
+        (root/'add.py').write_text('add')
+        (root/'JARVIS_CHECK_RESULTS.json').write_text('{}')
+        delta = self.module.project_delta(before, self.module.project_snapshot(root))
+        self.assertEqual((delta['added'],delta['modified'],delta['deleted']),(1,1,1))
+
+    async def test_cancelled_coding_retains_downloadable_work(self):
+        root=Path(self.tmp.name)/'workspaces'/'cancel-with-work'
+        root.mkdir(parents=True)
+        (root/'main.py').write_text('work before cancellation')
+        process=Mock(returncode=0)
+        process.stdin.drain=AsyncMock()
+        process.stdout.readline=AsyncMock(side_effect=asyncio.CancelledError())
+        job={'id':'cancel-with-work','createdAt':0,'kind':'coding','prompt':'test','events':[],'result':None}
+        with patch.object(self.module.asyncio,'create_subprocess_exec',AsyncMock(return_value=process)):
+            await self.module.run(job)
+        saved=self.module.load(job['id'])
+        self.assertEqual(saved['status'],'cancelled')
+        self.assertTrue(saved['artifact'])
+        with zipfile.ZipFile(Path(self.tmp.name)/'artifacts'/'cancel-with-work.zip') as z:
+            self.assertEqual(z.read('main.py'),b'work before cancellation')
+
     async def test_heavy_coding_budget_and_health_activity(self):
         self.assertEqual(self.module.task_timeout_seconds({'kind':'coding','model':'qwen-coder-eval-27b:latest'}),1800)
         self.assertEqual(self.module.task_timeout_seconds({'kind':'coding','model':'qwen-coder:latest'}),900)
@@ -153,6 +209,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
         health=await self.client.get('/health')
         self.assertEqual(health.status_code,200)
         self.assertEqual(health.json()['activeTasks'],0)
+        self.assertEqual(health.json()['activeVoiceSessions'],0)
 
 
 if __name__ == '__main__':
