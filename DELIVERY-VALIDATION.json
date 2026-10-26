@@ -26,7 +26,8 @@
     "reply": {
       "suma": 42,
       "idioma": "español"
-    }
+    },
+    "finalStatus": "COMPLETE"
   },
   "voice": {
     "syntheticInput": true,
@@ -65,6 +66,35 @@
   "tests": {
     "node": 103,
     "oracleController": 10,
-    "desktop": 19
+    "desktop": 19,
+    "oracleDelivery": 4
+  },
+  "coding14b": {
+    "account": "xaviercabello",
+    "notebook": "jarvis-coding-engine",
+    "firstTask": "22c1b0d2-abda-4e0f-bbeb-da31ae9b1a5f",
+    "feedbackTask": "4bf687ce-d4f8-4c38-980f-47983677a631",
+    "firstTaskSeconds": 86.9,
+    "feedbackTaskSeconds": 59.7,
+    "independentGroups": 7,
+    "passedGroupsInitially": 6,
+    "passedGroupsAfterFeedback": 6,
+    "randomCasesPassed": 100,
+    "failure": "normalize_ports([80, True]) did not raise ValueError. The claimed correction was absent in persisted files.",
+    "validation": "FAILED; availability is not correctness",
+    "finalStatus": "COMPLETE",
+    "selectedModel": {
+      "filename": "Qwen2.5-Coder-14B-Instruct-abliterated-Q4_K_M.gguf",
+      "bytes": 8988111200,
+      "alias": "qwen-coder",
+      "context": 8192,
+      "details": {
+        "parameter_size": "14.8B",
+        "quantization_level": "Q4_K_M",
+        "family": "qwen2"
+      },
+      "template": "automatic"
+    },
+    "contractScript": "coding-account4-contract.py"
   }
 }

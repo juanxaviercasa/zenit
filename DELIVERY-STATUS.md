@@ -18,7 +18,7 @@ Este documento resume el estado vigente. Los informes de evaluación describen e
 
 ## Distribución actual
 
-La cuenta principal conserva sus datasets. La cuenta 4 (`xaviercabello`) tiene lectura del Qwen 2.5 7B privado, que sigue privado; no es una copia de pesos. El motor avanzado se verificó en esa cuenta con dos T4, 66 capas en GPU y contexto 32K. Su ejecución v1 terminó con estado COMPLETE. Conversación Qwen 7B también arrancó en esa cuenta y respondió correctamente la prueba JSON (17+25=42, idioma español). Coder 14B está asignado; su nuevo arranque se registra por separado. Las cuentas no se suman como una sola GPU ni eliminan límites del proveedor.
+La cuenta principal conserva sus datasets. La cuenta 4 (`xaviercabello`) tiene lectura del Qwen 2.5 7B privado, que sigue privado; no es una copia de pesos. El motor avanzado se verificó en esa cuenta con dos T4, 66 capas en GPU y contexto 32K. Su ejecución v1 terminó con estado COMPLETE. Conversación Qwen 7B también arrancó en esa cuenta y respondió correctamente la prueba JSON (17+25=42, idioma español). Coder 14B también arrancó y ejecutó dos tareas reales. Pasó 6/7 grupos independientes (incluidos 100 casos aleatorios), pero falló al rechazar True incluso tras recibir el diagnóstico; la corrección declarada no estaba en los archivos. No se considera una reparación aprobada. Las cuentas no se suman como una sola GPU ni eliminan límites del proveedor.
 
 ## Uso y guardado
 
@@ -36,8 +36,11 @@ El WebSocket autenticado de Oracle procesó voz sintetizada en español mediante
 
 ## Cierre pendiente
 
+- Mejorar la reparación autónoma del 14B: su última prueba no superó el contrato independiente. Mantener revisión y pruebas protegidas.
 - Completar una prueba reproducible de navegador con varias páginas antes de declararlo estable.
 - Verificar micrófono físico y conversación de voz en el equipo del usuario.
 - Mantener pruebas de regresión y copias de seguridad: una evaluación aprobada no garantiza ausencia de errores.
 
 Informes: [27B y reparación](CODING-27B-32K-RESULTS.json), [evaluación de modelos](CODING-EVALUATION.md), [video](VIDEO-VALIDATION.md), [LTX](LTX25-INTEGRATION.md), [Desktop](desktop/README.md).
+
+Los informes nuevos de programación incluyen hasta 1500 caracteres finales de la salida real de cada comando registrado. El resumen del modelo no reemplaza esa evidencia.
