@@ -48,8 +48,7 @@ No usar --no-sandbox ni ejecutar como root.
 El asistente es la vista inicial. Escribe una instrucción o pulsa Dictar. El
 dictado solicita permiso nativo y, al terminar, envía el audio a JARVIS/Kaggle.
 Debe haber sesión iniciada en la ventana JARVIS web y un motor de texto activo.
-El micrófono real y la inferencia real siguen pendientes de prueba con la cuenta
-del usuario. Las pruebas de interfaz utilizan una respuesta de modelo simulada.
+La inferencia real de 0.2.3 fue validada con la sesión de Electron y un proyecto de prueba; véase la sección final. El micrófono físico sigue pendiente de comprobación del usuario. Las pruebas automatizadas de interfaz utilizan además respuestas simuladas.
 
 Las habilidades se seleccionan automáticamente o por elección: landing page,
 diseño web, React y depuración; se añade verificación. Hay adaptaciones breves
