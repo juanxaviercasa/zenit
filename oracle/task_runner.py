@@ -116,8 +116,8 @@ async def execute(job):
             domains.append(host)
         browser = Browser(headless=True, enable_default_extensions=False,
                           **({'allowed_domains': domains} if domains else {}))
-        agent = Agent(task=job['prompt'], llm=ChatOpenAI(model=model, base_url=base, api_key=key),
-                      browser=browser, use_vision=False, max_actions_per_step=3)
+        agent = Agent(task=job['prompt'], llm=ChatOpenAI(model=model, base_url=base, api_key=key, timeout=600, max_retries=2, max_completion_tokens=2048),
+                      browser=browser, use_vision=False, max_actions_per_step=2, max_history_items=6, loop_detection_enabled=True, loop_detection_window=6, max_failures=2, extend_system_message=('Trabaja con pasos verificables. En páginas largas prioriza extract para obtener el texto relevante. Si search_page devuelve solo una firma o encabezado, amplía context_chars a 1200 o usa extract. No repitas la misma búsqueda sin nueva evidencia. Cambia de estrategia tras dos intentos similares. Cuando tengas evidencia de una página, continúa con la siguiente URL del objetivo. No afirmes haber consultado páginas que no abriste.'))
         try:
             async def capture():
                 try:
@@ -141,9 +141,11 @@ async def execute(job):
                 page = await browser.must_get_current_page()
                 await page.goto(targets[0])
             await capture()
-            result = await agent.run(max_steps=20, on_step_end=step)
+            result = await agent.run(max_steps=12, on_step_end=step)
             await capture()
             if result.is_successful() is False:
+                emit('result', 'RESULTADO PARCIAL · La tarea no superó la verificación del navegador.\n\n' + (result.final_result() or 'No se obtuvo una respuesta verificable.'))
+                emit('incomplete', 'El navegador terminó sin verificar todo el objetivo. Revisa el resultado parcial y las páginas consultadas.')
                 raise RuntimeError('El navegador no pudo completar la tarea')
             emit('result', result.final_result() or 'El agente terminó sin un resultado textual.')
         finally:

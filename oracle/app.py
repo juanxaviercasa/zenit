@@ -157,7 +157,9 @@ async def create(request: Request):
         model = b.get('model', 'auto')
         if model not in ('auto', 'hermes-agent:latest', 'qwen-coder:latest', 'qwen-coder-eval:latest', 'qwen-coder-eval-27b:latest', 'qwen-chat:latest'):
             raise ValueError('Modelo no permitido')
-        selected_model = ({'coding': 'qwen-coder:latest', 'browser': 'hermes-agent:latest'}.get(kind, 'qwen-chat:latest')) if model == 'auto' else model
+        if kind == 'browser' and model not in ('auto', 'hermes-agent:latest', 'qwen-coder-eval-27b:latest'):
+            raise ValueError('Modelo de navegador no permitido')
+        selected_model = ({'coding': 'qwen-coder:latest', 'browser': 'qwen-coder-eval-27b:latest'}.get(kind, 'qwen-chat:latest')) if model == 'auto' else model
         if kind not in ('plan', 'browser', 'coding') or not isinstance(prompt, str) or not 1 <= len(prompt.strip()) <= 10000:
             raise ValueError('Tipo o descripción de tarea inválido')
         if kind in ('browser', 'coding') and b.get('confirmed') is not True:
@@ -407,6 +409,8 @@ async def run(job):
                         continue
                     if event.get('type') == 'result':
                         job['result'] = str(event.get('text', ''))[:60000]
+                    elif event.get('type') == 'incomplete':
+                        job['incomplete'] = True
                     elif event.get('type') == 'browser_view':
                         try:
                             view = json.loads(event.get('text', '{}'))
@@ -431,7 +435,7 @@ async def run(job):
     except Exception as error:
         if log:
             log.write(('ControllerError: '+type(error).__name__+': '+str(error)[:500]+'\n').encode())
-        job.update(status='error', stage='El agente falló. Comprueba dependencias, Docker y que Kaggle esté encendido en conversación.')
+        job.update(status='error', stage=('El navegador no verificó todo el objetivo. Revisa el resultado parcial.' if job.get('incomplete') else 'El agente falló. Revisa el registro y el estado del motor.'))
     finally:
         if process and process.returncode is None:
             with contextlib.suppress(ProcessLookupError):

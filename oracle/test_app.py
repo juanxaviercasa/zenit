@@ -5,7 +5,7 @@ from pathlib import Path
 import tempfile
 import unittest
 import zipfile
-from unittest.mock import patch
+from unittest.mock import patch, AsyncMock, Mock
 
 import httpx
 
@@ -92,7 +92,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
         async def waiting(job):
             await asyncio.sleep(100)
         with patch.object(self.module, 'run', waiting):
-            for kind, expected in [('plan', 'qwen-chat:latest'), ('browser', 'hermes-agent:latest')]:
+            for kind, expected in [('plan', 'qwen-chat:latest'), ('browser', 'qwen-coder-eval-27b:latest')]:
                 response = await self.client.post('/v1/tasks', json={'kind': kind, 'prompt': 'Test', 'confirmed': True})
                 self.assertEqual(response.status_code, 202)
                 self.assertEqual(response.json()['model'], expected)
@@ -125,6 +125,23 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
         with zipfile.ZipFile(Path(self.tmp.name)/'artifacts'/'export-test.zip') as archive:
             self.assertEqual(archive.namelist(), ['main.py'])
 
+
+    async def test_incomplete_browser_keeps_partial_result_and_error(self):
+        process = Mock()
+        process.returncode = 1
+        process.stdin.drain = AsyncMock()
+        process.wait = AsyncMock(return_value=1)
+        process.stdout.readline = AsyncMock(side_effect=[
+            b'{"type":"result","text":"RESULTADO PARCIAL: una pagina verificada"}\n',
+            b'{"type":"incomplete","text":"no se verifico todo"}\n', b''])
+        job = {'id': 'partial-browser', 'createdAt': 0, 'kind': 'browser', 'prompt': 'read docs', 'events': [], 'result': None}
+        with patch.object(self.module.asyncio, 'create_subprocess_exec', AsyncMock(return_value=process)):
+            await self.module.run(job)
+        saved = self.module.load(job['id'])
+        self.assertEqual(saved['status'], 'error')
+        self.assertTrue(saved['incomplete'])
+        self.assertIn('RESULTADO PARCIAL', saved['result'])
+        self.assertIn('no verificó todo', saved['stage'])
 
     async def test_heavy_coding_budget_and_health_activity(self):
         self.assertEqual(self.module.task_timeout_seconds({'kind':'coding','model':'qwen-coder-eval-27b:latest'}),1800)
