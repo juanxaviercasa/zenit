@@ -17,3 +17,5 @@ aside{width:228px;padding:18px 12px;background:#151515;border-color:var(--line)}
 .workspace.assistant-first #aiPanel:not([hidden]){padding:clamp(20px,5vh,48px) max(24px,calc((100% - 740px)/2));scroll-padding-top:20px}.workspace.assistant-first #aiPrompt{min-height:150px}
 @media(max-width:900px){header{padding:10px 14px;gap:8px}header>strong{margin-right:auto}#status{width:100%;max-width:none;text-align:left;margin:0;padding-left:42px}aside{width:184px}.workspace.assistant-first #aiPanel:not([hidden]){padding:22px 20px}.tools{padding:8px 10px}#aiPanel>.tools{flex-wrap:wrap}#aiPanel>.tools strong{flex-basis:100%}}
 @media(prefers-reduced-motion:reduce){button{transition:none}}
+
+#imagePane{flex:1;min-width:0;overflow:auto;padding:24px;text-align:center}#imagePane[hidden],#editor[hidden]{display:none}#localImage{max-width:100%;height:auto;object-fit:contain}#imagePane p{font-size:11px;color:#aaa}#status{overflow-wrap:anywhere}

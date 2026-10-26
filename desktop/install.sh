@@ -21,4 +21,11 @@ Categories=Development;
 StartupNotify=true
 DESKTOP
 chmod 755 "$install_home/.local/share/applications/jarvis-desktop.desktop"
+for desktop_dir in "$install_home/Desktop" "$install_home/Escritorio"; do
+  shortcut="$desktop_dir/JARVIS Desktop.desktop"
+  if [ -f "$shortcut" ]; then
+    cp "$install_home/.local/share/applications/jarvis-desktop.desktop" "$shortcut"
+    chmod 755 "$shortcut"
+  fi
+done
 printf 'Instalado. Abre JARVIS Desktop desde el menú de aplicaciones.\n'

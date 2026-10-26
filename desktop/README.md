@@ -1,3 +1,11 @@
+# Desktop 0.2.5 — archivos y recuperación reforzados
+
+Las imágenes PNG, JPEG y WebP se muestran localmente, sin enviarse a la IA. «Nuevo archivo» utiliza el diálogo del sistema dentro de la carpeta del proyecto.
+
+Borradores y última carpeta se reemplazan de forma atómica. Los guardados pendientes conservan su carpeta original al cambiar de proyecto. Un borrador antiguo dañado no impide abrir el archivo guardado y se conserva para revisión. El instalador actualiza también los accesos directos JARVIS que ya existan.
+
+Validación de esta actualización: 26 pruebas automatizadas, incluidas interrupción simulada de reemplazo, reapertura y cambio de carpeta con escrituras pendientes. Las verificaciones nativas históricas descritas abajo corresponden a sus versiones.
+
 # JARVIS Desktop · versión 0.2 para Kali/Linux x64
 
 Aplicación independiente para archivos locales. Electron está fijado en

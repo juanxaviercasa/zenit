@@ -1,0 +1,3 @@
+const path=require('node:path');
+async function createFile(project,pick){if(!project.root)throw Error('Abre una carpeta primero');const root=project.root;const answer=await pick({title:'Crear archivo en el proyecto',defaultPath:path.join(root,'nuevo.txt'),buttonLabel:'Crear archivo',properties:['createDirectory','showOverwriteConfirmation']});if(answer.canceled||!answer.filePath)return null;if(project.root!==root)throw Error('La carpeta cambió; vuelve a crear el archivo');const relative=path.relative(root,answer.filePath);await project.save(relative,'',null);return {path:relative,state:await project.state()};}
+module.exports={createFile};
