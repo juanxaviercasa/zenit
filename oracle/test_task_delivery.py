@@ -20,6 +20,14 @@ class DeliveryTest(unittest.TestCase):
         self.assertEqual(args[-2:],[str(task_runner.os.getuid()),str(task_runner.os.getgid())])
 
 class ReportTest(unittest.TestCase):
+    def test_real_terminal_output_is_bounded_and_not_replaced_by_model_claims(self):
+        result=task_runner.coding_result([
+          {'kind':'ObservationEvent','observation':{'kind':'TerminalObservation','command':'python -m unittest','exit_code':1,'content':[{'type':'text','text':'x'*2000+'\nFAILED (failures=1)'}]}},
+          {'kind':'ObservationEvent','observation':{'kind':'FinishObservation','content':[{'type':'text','text':'El modelo afirma que pasó'}]}}])
+        self.assertIn('salida 1',result)
+        self.assertIn('FAILED (failures=1)',result)
+        self.assertNotIn('x'*1501,result)
+
     def test_report_uses_finish_and_real_command_without_sdk_configuration(self):
         events=[{'kind':'ActionEvent'}, {'kind':'ConversationStateUpdateEvent','value':{'api_key':'must-not-appear'}},
           {'kind':'ObservationEvent','observation':{'kind':'TerminalObservation','command':'python -m unittest','exit_code':0}},

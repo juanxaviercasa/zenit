@@ -27,8 +27,12 @@ def coding_result(events):
             actions += 1
         observation = data.get('observation', {})
         if data.get('kind') == 'ObservationEvent' and observation.get('kind') == 'TerminalObservation':
+            content = observation.get('content', [])
+            output = content if isinstance(content, str) else '\n'.join(
+                part.get('text', '') for part in content if isinstance(part, dict))
             commands.append(str(observation.get('command', ''))[:300] +
-                            ' → salida ' + str(observation.get('exit_code', '?')))
+                            ' → salida ' + str(observation.get('exit_code', '?')) +
+                            ('\nSalida registrada (últimos 1500 caracteres):\n' + output[-1500:] if output.strip() else ''))
         if data.get('kind') == 'MessageEvent' and data.get('source') == 'agent':
             content = data.get('llm_message', {}).get('content', [])
             target = messages
