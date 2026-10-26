@@ -145,7 +145,7 @@ function syncTools(){
  $('#send').disabled=busy||(!['coding','browser'].includes(mode)&&(!ready||!matches))||!!dictation||transcribing;
  $('#attach').disabled=busy||transcribing||!!dictation||!['chat','research','coding','cyber'].includes(mode);
  $('#mode').disabled=busy||!!dictation||transcribing;
- $('#videoPreset').hidden=!['video','video_ltx'].includes(mode);$('#videoPreset').disabled=busy;$('#imageSize').hidden=mode!=='image';$('#imageSize').disabled=busy;$('#voice').hidden=!['chat','research','coding'].includes(mode);$('#voiceHelp').hidden=!['chat','research','coding'].includes(mode);
+ $('#videoPreset').hidden=!['video','video_ltx'].includes(mode);$('#videoPreset').disabled=busy;$('#imageSize').hidden=mode!=='image';$('#imageSize').disabled=busy;$('#voice').hidden=!supportsDictation(mode);$('#voiceHelp').hidden=!supportsDictation(mode);
  if($('#videoPreset').options?.[0])$('#videoPreset').options[0].textContent=mode==='video_ltx'?'LTX-2.5 · 640 × 384 · unos 4 s · con audio':'Wan · 1280 × 704 · unos 2 s · sin audio';
  const p=catalog.find(p=>p.id===mode);
  $('#taskHelp').textContent=(p?.note||'')+(ready&&!matches?' Apaga la sesión actual y enciende este perfil.':'');
