@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "wrangler dev",
     "build": "node build.mjs",
-    "test": "node --test pet-position.test.mjs inference-jobs.test.mjs coding-models.test.mjs tests.test.mjs voice.test.mjs platform.test.mjs local-platform.test.mjs creative-direction.test.mjs composer-draft.test.mjs engine-diagnostics.test.mjs inline-ui.test.mjs agent-tool-format.test.mjs media-recovery.test.mjs media-library.test.mjs",
+    "test": "node --test browser-models.test.mjs pet-state.test.mjs pet-position.test.mjs inference-jobs.test.mjs coding-models.test.mjs tests.test.mjs voice.test.mjs platform.test.mjs local-platform.test.mjs creative-direction.test.mjs composer-draft.test.mjs engine-diagnostics.test.mjs inline-ui.test.mjs agent-tool-format.test.mjs media-recovery.test.mjs media-library.test.mjs",
     "deploy": "npm run build && wrangler deploy"
   },
   "devDependencies": {

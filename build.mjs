@@ -57,3 +57,8 @@ await copyFile('media-library.js','public/media-library.js');
 await copyFile('coding-models.js','public/coding-models.js');
 
 await copyFile('pet-position.js','public/pet-position.js');
+
+await copyFile('pet-state.js','public/pet-state.js');
+await copyFile('pet-motion.css','public/pet-motion.css');
+
+await copyFile('browser-models.js','public/browser-models.js');

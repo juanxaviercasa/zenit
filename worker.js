@@ -1,5 +1,6 @@
 import {runInferenceJob} from './inference-jobs.js';
 import {codingProfile} from './coding-models.js';
+import {resolveBrowserModel} from './browser-models.js';
 import {runner,router,media} from './runner-template.js';
 import {profiles,publicCatalog} from './catalog.js';
 import {equal,issueSession,validSession,tunnelOrigin,publicState} from './security.js';
@@ -10,6 +11,7 @@ const json=(body,status=200,headers={})=>Response.json(body,{status,headers:{'Ca
 const rpc='https://api.kaggle.com/v1/kernels.KernelsApiService/';
 const quotaCache=new Map();
 function configured(env){return Boolean(env.ADMIN_PASSWORD?.length>=16&&env.SESSION_SECRET?.length>=32&&env.KAGGLE_API_TOKEN&&env.APP_ORIGIN&&env.KAGGLE_KERNEL)}
+function safeKaggleReason(raw){const text=String(raw).toLowerCase();return /quota|time.*limit|time.*remaining|gpu.*hours/.test(text)?'cuota de GPU insuficiente':/concurrent|already.*running|active.*session|too many/.test(text)?'límite de sesiones simultáneas':/dataset|data source/.test(text)?'acceso a datasets':/unauth|credential|permission|token/.test(text)?'credenciales o permisos':null}
 export default {
   async fetch(request,env){
     const u=new URL(request.url),path=u.pathname;
@@ -59,7 +61,7 @@ export default {
       if(path==='/api/voice/ws'&&request.headers.get('Origin')!==u.origin)return json({detail:'Origen no autorizado'},403);
       if((path==='/api/tasks'||path==='/api/voice/offer')&&request.method==='POST'){
         const state=await (await engine.fetch(new Request(u.origin+'/api/status'))).json();
-        const body=await request.clone().json().catch(()=>({}));if(body.kind==='coding'){try{codingProfile(body.model)}catch{return json({detail:'Modelo de programación no permitido'},400)}}const needed=path==='/api/voice/offer'?'chat':body.kind==='coding'?codingProfile(body.model):body.kind==='browser'?'browser':'chat';
+        const body=await request.clone().json().catch(()=>({}));if(['coding','browser'].includes(body.kind)){try{body.kind==='coding'?codingProfile(body.model):resolveBrowserModel(body.model)}catch{return json({detail:'Modelo de especialista no permitido'},400)}}const needed=path==='/api/voice/offer'?'chat':body.kind==='coding'?codingProfile(body.model):body.kind==='browser'?resolveBrowserModel(body.model).profile:'chat';
         if(state.phase!=='ready'||state.profile!==needed)return json({detail:'Enciende el especialista '+needed+' antes de iniciar esta tarea.'},409);
         if(path==='/api/tasks')await engine.fetch(new Request(u.origin+'/api/activity',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({leaseSeconds:960})}));
       }
@@ -75,7 +77,7 @@ export default {
         return engine.fetch(new Request(request,{headers,body:JSON.stringify({runner,router,media,profile})}));
       }
       if(/^\/api\/media\/jobs(?:\/[a-f0-9]{32}(?:\/result)?)?$/.test(path))return engine.fetch(request);
-      if(['/api/engine-diagnostics','/api/quota','/api/activity','/api/status','/api/disconnect','/api/models','/api/chat/completions','/api/audio/transcriptions','/api/documents/extract'].includes(path))return engine.fetch(request);
+      if(['/api/reconcile','/api/engine-diagnostics','/api/quota','/api/activity','/api/status','/api/disconnect','/api/models','/api/chat/completions','/api/audio/transcriptions','/api/documents/extract'].includes(path))return engine.fetch(request);
       return json({detail:'Ruta desconocida'},404);
     }catch{return json({detail:'No se pudo completar la solicitud. Revisa el registro del Worker.'},500)}
   }
@@ -86,8 +88,8 @@ export class KaggleEngine {
     const session=await this.ctx.storage.get('session');
     const token=session?.pool?this.env['KAGGLE_API_TOKEN_'+session.pool]:this.env.KAGGLE_API_TOKEN;
     const response=await fetch(rpc+method,{method:'POST',headers:{'Authorization':'Bearer '+token,'Content-Type':'application/json','User-Agent':'jarvis-cloudflare/0.1'},body:JSON.stringify(body),signal:AbortSignal.timeout(20000)});
-    if(!response.ok)throw Error('Kaggle rechazó la petición (HTTP '+response.status+').');
-    const result=await response.json();if(result.error||result.code>=400)throw Error('Kaggle no aceptó la operación. Revisa cuota, credenciales y datasets.');return result;
+    if(!response.ok){const error=Error('Kaggle rechazó la petición (HTTP '+response.status+').');error.kaggleStatus=response.status;error.kaggleReason=safeKaggleReason((await response.text()).slice(0,50000));throw error}
+    const result=await response.json();if(result.error||result.code>=400){const error=Error('Kaggle no aceptó la operación.');error.kaggleReason=safeKaggleReason(JSON.stringify(result.error||result));throw error}return result;
   }
   async login(request){
     // Serializing the attempt counter prevents concurrent brute-force requests bypassing it.
@@ -141,6 +143,17 @@ export class KaggleEngine {
       const session=await this.ctx.storage.get('session');if(session?.phase==='ready'){const b=await request.json().catch(()=>({}));if(b.releaseLease===true){session.busyUntil=null;await this.ctx.storage.put('session',session);return json({ok:true})}session.lastActivity=Date.now();if(b.leaseSeconds)session.busyUntil=Date.now()+Math.min(960,Math.max(0,Number(b.leaseSeconds)||0))*1000;await this.ctx.storage.put('session',session)}return json({ok:true});
     }
     if(path==='/api/status'&&method==='GET')return this.status();
+    if(path==='/api/reconcile'&&method==='POST'){
+      const s=await this.ctx.storage.get('session');
+      if(!s||!['unknown','stopping','error'].includes(s.phase))return json({detail:'Esta sesión no necesita comprobar el cierre.'},409);
+      if(Date.now()-(s.startedAt||Date.now())<120000)return json({detail:'Espera dos minutos desde el arranque antes de comprobar el cierre.'},409);
+      const runId=s.runId;const [userName,kernelSlug]=(s.kernel||this.env.KAGGLE_KERNEL).split('/');
+      let observed;try{observed=await this.kaggle('GetKernelSessionStatus',{userName,kernelSlug})}catch{return json({detail:'No se pudo comprobar Kaggle. El estado se conserva.'},503)}
+      if(!['COMPLETE','ERROR','CANCEL_ACKNOWLEDGED'].includes(observed.status))return json({detail:'Kaggle todavía informa '+(['RUNNING','QUEUED'].includes(observed.status)?observed.status:'un estado sin confirmar')+'. No se reinició la sesión.'},409);
+      const latest=await this.ctx.storage.get('session');
+      if(latest?.runId!==runId||!['unknown','stopping','error'].includes(latest.phase))return json({detail:'El estado cambió durante la comprobación. Vuelve a consultarlo.'},409);
+      latest.phase='off';latest.message='Kaggle confirmó el cierre de la ejecución más reciente. Puedes volver a encender.';delete latest.key;delete latest.origin;await this.ctx.storage.put('session',latest);return json(publicState(latest));
+    }
     if(path==='/api/start'&&method==='POST'){
       if(this.starting)return this.starting.then(s=>json(s,202));
       this.starting=(async()=>{const template=await request.json().catch(()=>({}));return this.start(template)})().finally(()=>{this.starting=null});return json(await this.starting,202);
@@ -230,7 +243,7 @@ export class KaggleEngine {
       if(latest?.runId===s.runId){latest.version=s.version;await this.ctx.storage.put('session',latest)}
     }catch(error){
       // A lost response can still mean a job was submitted. Do not auto-launch duplicates.
-      s.phase='unknown';s.message='No se confirmó el arranque. Revisa la sesión en Kaggle antes de reintentar.';await this.ctx.storage.put('session',s);
+      s.phase='unknown';s.message='No se confirmó el arranque'+(Number.isInteger(error.kaggleStatus)?' (Kaggle HTTP '+error.kaggleStatus+')':'')+(error.kaggleReason?' · '+error.kaggleReason:'')+'. Revisa la sesión en Kaggle antes de reintentar.';await this.ctx.storage.put('session',s);
     }
     return publicState(s);
   }

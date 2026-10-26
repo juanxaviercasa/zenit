@@ -29,7 +29,7 @@ function render(){const list=$('#messages');list.innerHTML='';if(!current?.messa
 async function api(path,options={}){const headers=new Headers(options.headers||{});if(options.body&&!headers.has('Content-Type'))headers.set('Content-Type','application/json');const res=await fetch(path,{...options,headers});if(!res.ok){if(res.status===401)throw Error('La sesión venció. Vuelve a entrar con tu clave de acceso.');let message='El servidor devolvió HTTP '+res.status;try{const e=await res.json();message=e.error?.message||e.detail||message}catch{}throw Object.assign(Error(typeof message==='string'?message:JSON.stringify(message)),{status:res.status})}return res.json()}
 async function loadModels(){try{const data=await api('/api/models');const selected=$('#model').value;$('#model').replaceChildren();for(const m of data.data||[]){const o=document.createElement('option');o.value=m.id;o.textContent=m.id==='jarvis-auto-router'?'Automático':m.id;$('#model').append(o)}if([...$('#model').options].some(o=>o.value===selected))$('#model').value=selected;$('#dot').className='online';$('#statusText').textContent='Kaggle conectado';$('#notice').textContent=''}catch(e){$('#dot').className='';$('#statusText').textContent='Sin conexión';$('#notice').textContent=e.message}}
 function setBusy(value){busy=value;syncVoiceAvailability();syncTools();$('#model').disabled=value||!ready||activeProfile!=='chat';$('#stop').style.display=value?'inline-block':'none';for(const id of ['new','clear']){const button=$('#'+id);if(button)button.disabled=value;}renderHistory()}
-$('#form').onsubmit=async e=>{e.preventDefault();if(dictation||transcribing){$('#voiceStatus').textContent='Termina el dictado antes de enviar.';return;}if(['coding','browser'].includes(selectedProfile())){document.dispatchEvent(new CustomEvent('jarvis-open-studio',{detail:{kind:selectedProfile()==='coding'?'coding':'browser'}}));return;}if(!['chat','research','cyber','coding_eval','coding_eval_14b','coding_eval_27b'].includes(selectedProfile())){await sendMedia();return;}const typed=$('#prompt').value.trim();const text=composeMessage(typed);if(!text||busy)return;if(!ready){$('#notice').textContent='Enciende la IA y espera a que esté conectada.';return;}if(!current)newChat();const c=current;c.messages.push({role:'user',content:text});clearAttachments();if(c.messages.length===1)c.title=text.slice(0,52);$('#prompt').value='';save();render();setBusy(true);$('#notice').textContent='';const waiting=appendMessage({role:'assistant',content:'El modelo está preparando la respuesta…'});controller=new AbortController();try{const result=await api('/api/chat/completions',{method:'POST',signal:controller.signal,body:JSON.stringify({model:$('#model').value,messages:await workspaceMessages(c.messages),stream:false})});const content=result.choices?.[0]?.message?.content;if(typeof content!=='string'||!content.trim())throw Error('El modelo devolvió una respuesta vacía.');c.messages.push({role:'assistant',content,model:result.model});save();render()}catch(err){waiting.remove();$('#notice').textContent=err.name==='AbortError'?'Se detuvo la espera. El trabajo remoto puede continuar.':err.message}finally{controller=null;setBusy(false)}};
+$('#form').onsubmit=async e=>{e.preventDefault();if(dictation||transcribing||voiceStarting){$('#voiceStatus').textContent='Termina el dictado antes de enviar.';return;}if(['coding','browser'].includes(selectedProfile())){document.dispatchEvent(new CustomEvent('jarvis-open-studio',{detail:{kind:selectedProfile()==='coding'?'coding':'browser'}}));return;}if(!['chat','research','cyber','coding_eval','coding_eval_14b','coding_eval_27b'].includes(selectedProfile())){await sendMedia();return;}const typed=$('#prompt').value.trim();const text=composeMessage(typed);if(!text||busy)return;if(!ready){$('#notice').textContent='Enciende la IA y espera a que esté conectada.';return;}if(!current)newChat();const c=current;c.messages.push({role:'user',content:text});clearAttachments();if(c.messages.length===1)c.title=text.slice(0,52);$('#prompt').value='';save();render();setBusy(true);$('#notice').textContent='';const waiting=appendMessage({role:'assistant',content:'El modelo está preparando la respuesta…'});controller=new AbortController();try{const result=await api('/api/chat/completions',{method:'POST',signal:controller.signal,body:JSON.stringify({model:$('#model').value,messages:await workspaceMessages(c.messages),stream:false})});const content=result.choices?.[0]?.message?.content;if(typeof content!=='string'||!content.trim())throw Error('El modelo devolvió una respuesta vacía.');c.messages.push({role:'assistant',content,model:result.model});save();render()}catch(err){waiting.remove();$('#notice').textContent=err.name==='AbortError'?'Se detuvo la espera. El trabajo remoto puede continuar.':err.message}finally{controller=null;setBusy(false)}};
 $('#prompt').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();$('#form').requestSubmit()}};
 $('#stop').onclick=()=>controller?.abort();$('#new').onclick=newChat;$('#clear').onclick=()=>{if(confirm('¿Borrar las conversaciones guardadas en este navegador?')){cancelDictation();chats=[];current=null;save();render()}};
 document.addEventListener('click',e=>{const b=e.target.closest('[data-prompt]');if(b){cancelDictation();$('#prompt').value=b.dataset.prompt;$('#prompt').focus()}});
@@ -37,63 +37,79 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-prompt]');
 
 // Recording starts only after a deliberate microphone click. Kaggle transcribes it with Whisper.
 const voiceSupported=!!(window.MediaRecorder&&navigator.mediaDevices?.getUserMedia&&window.isSecureContext);
-let dictation=null,voiceStream=null,voiceChunks=[],transcribing=false;
-function syncVoiceAvailability(){$('#voice').disabled=busy||!ready||activeProfile!=='chat'||!voiceSupported||transcribing}
+let dictation=null,voiceStream=null,voiceChunks=[],transcribing=false,voiceTarget=null,voiceEpoch=0,transcriptionController=null,voiceStarting=false;
+const voiceField=()=>voiceTarget||$('#prompt');
+function supportsDictation(profile){return ['chat','coding','coding_eval','coding_eval_14b','coding_eval_27b','browser','research','cyber'].includes(profile)}
+function voiceSnapshot(){return {target:voiceField(),recording:!!dictation,transcribing,starting:voiceStarting,available:voiceSupported&&ready&&supportsDictation(activeProfile)&&!busy&&!transcribing&&!voiceStarting,text:$('#voiceStatus').textContent}}
+function emitVoice(target=voiceField()){document.dispatchEvent?.(new CustomEvent('jarvis-dictation-state',{detail:{...voiceSnapshot(),target}}))}
+function setVoiceStatus(text,target=voiceField()){$('#voiceStatus').textContent=text;emitVoice(target)}
+function syncVoiceAvailability(){$('#voice').disabled=!voiceSnapshot().available;emitVoice()}
 function voiceIdle(){
  $('#voice').setAttribute('aria-pressed','false');$('#voice').textContent='🎙 Dictar';
- $('#voice').setAttribute('aria-label','Dictar mensaje');$('#prompt').readOnly=false;
+ $('#voice').setAttribute('aria-label','Dictar mensaje');voiceField().readOnly=false;
  syncVoiceAvailability();$('#send').disabled=busy||!ready;
 }
 function cancelDictation(){
- const active=dictation;dictation=null;voiceChunks=[];transcribing=false;
+ const target=voiceField();voiceEpoch++;transcriptionController?.abort();transcriptionController=null;
+ const active=dictation;dictation=null;voiceChunks=[];transcribing=false;voiceStarting=false;
  if(active&&active.state!=='inactive'){active.onstop=null;try{active.stop()}catch{}}
  if(voiceStream){voiceStream.getTracks().forEach(track=>track.stop());voiceStream=null}
- voiceIdle();$('#voiceStatus').textContent='';
+ voiceIdle();setVoiceStatus('',target);voiceTarget=null;
 }
 $('#voice').disabled=!voiceSupported;
-if(!voiceSupported)$('#voiceStatus').textContent='La grabación no está disponible en este navegador. Puedes escribir o usar el dictado del teclado de tu dispositivo.';
+if(!voiceSupported)setVoiceStatus('La grabación no está disponible en este navegador. Puedes escribir o usar el dictado del teclado de tu dispositivo.');
 async function transcribeRecording(blob){
- transcribing=true;
+ const epoch=voiceEpoch,target=voiceField(),controller=new AbortController();transcriptionController=controller;transcribing=true;
  $('#voice').disabled=true;$('#voice').textContent='… Transcribiendo';$('#voice').setAttribute('aria-label','Transcribiendo audio');
- $('#voiceStatus').textContent='Transcribiendo con Whisper en Kaggle… La primera vez puede tardar un poco.';
+ setVoiceStatus('Transcribiendo con Whisper en Kaggle… La primera vez puede tardar un poco.');
  try{
-  const result=await api('/api/audio/transcriptions',{method:'POST',headers:{'Content-Type':blob.type||'audio/webm'},body:blob});
+  if(blob.size>8000000)throw Error('La grabación supera el límite de 8 MB. Graba un mensaje más corto.');
+  const result=await api('/api/audio/transcriptions',{method:'POST',signal:controller.signal,headers:{'Content-Type':blob.type||'audio/webm'},body:blob});
+  if(epoch!==voiceEpoch)return;
   const text=String(result.text||'').trim();if(!text)throw Error('Whisper no detectó voz en la grabación.');
-  const draft=$('#prompt').value;$('#prompt').value=draft+(draft&&!/\s$/.test(draft)?' ':'')+text;
-  $('#voiceStatus').textContent='Dictado listo. Revisa el texto y pulsa Enviar.';$('#prompt').focus();
- }catch(e){$('#voiceStatus').textContent=e.message}
- finally{transcribing=false;voiceIdle()}
+  const draft=target.value;target.value=draft+(draft&&!/\s$/.test(draft)?' ':'')+text;
+  target.dispatchEvent?.(new Event('input',{bubbles:true}));
+  setVoiceStatus('Dictado listo. Revisa el texto antes de continuar.');target.focus();
+ }catch(e){if(epoch===voiceEpoch)setVoiceStatus(e.message)}
+ finally{if(epoch===voiceEpoch){transcribing=false;transcriptionController=null;voiceIdle()}}
 }
-$('#voice').onclick=async()=>{
- if(busy||transcribing||!voiceSupported||activeProfile!=='chat')return;
- if(dictation){$('#voiceStatus').textContent='Preparando la transcripción…';dictation.stop();return;}
- if(!ready){$('#voiceStatus').textContent='Enciende la IA y espera a que Kaggle esté conectado para dictar.';return;}
+async function toggleRecording(){
+ if(busy||transcribing||voiceStarting||!voiceSupported||!supportsDictation(activeProfile))return;
+ if(dictation){if(dictation.state!=='inactive'){setVoiceStatus('Preparando la transcripción…');dictation.stop()}return;}
+ if(!ready){setVoiceStatus('Enciende la IA y espera a que Kaggle esté conectado para dictar.');return;}
+ const epoch=voiceEpoch,target=voiceField();voiceStarting=true;syncVoiceAvailability();setVoiceStatus('Esperando permiso del micrófono…');
  try{
-  voiceStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true},video:false});
+  const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true},video:false});
+  if(epoch!==voiceEpoch){stream.getTracks().forEach(track=>track.stop());return}voiceStarting=false;voiceStream=stream;
   const preferred=['audio/webm;codecs=opus','audio/webm','audio/ogg;codecs=opus'];
   const mimeType=preferred.find(type=>MediaRecorder.isTypeSupported(type));
-  const recorder=new MediaRecorder(voiceStream,mimeType?{mimeType}:undefined);dictation=recorder;voiceChunks=[];
-  recorder.ondataavailable=event=>{if(event.data?.size)voiceChunks.push(event.data)};
-  recorder.onerror=()=>{cancelDictation();$('#voiceStatus').textContent='La grabación se interrumpió. Revisa el micrófono e inténtalo otra vez.'};
+  const recorder=new MediaRecorder(stream,mimeType?{mimeType}:undefined);dictation=recorder;voiceChunks=[];
+  recorder.ondataavailable=event=>{if(epoch===voiceEpoch&&event.data?.size)voiceChunks.push(event.data)};
+  recorder.onerror=()=>{if(epoch!==voiceEpoch)return;cancelDictation();setVoiceStatus('La grabación se interrumpió. Revisa el micrófono e inténtalo otra vez.',target)};
   recorder.onstop=()=>{
+   if(epoch!==voiceEpoch)return;
    const chunks=voiceChunks;const type=recorder.mimeType||'audio/webm';dictation=null;voiceChunks=[];
    if(voiceStream){voiceStream.getTracks().forEach(track=>track.stop());voiceStream=null}
    const blob=new Blob(chunks,{type});
-   if(blob.size<500){voiceIdle();$('#voiceStatus').textContent='La grabación quedó vacía. Mantén el micrófono activo mientras hablas.';return}
+   if(blob.size<500){voiceIdle();setVoiceStatus('La grabación quedó vacía. Mantén el micrófono activo mientras hablas.');return}
    transcribeRecording(blob);
   };
-  recorder.start(500);$('#prompt').readOnly=true;$('#send').disabled=true;
+  recorder.start(500);target.readOnly=true;$('#send').disabled=true;
   $('#voice').setAttribute('aria-pressed','true');$('#voice').setAttribute('aria-label','Terminar dictado');$('#voice').textContent='■ Terminar';
-  $('#voiceStatus').textContent='Grabando… Habla y pulsa Terminar cuando acabes.';
- }catch(e){dictation=null;if(voiceStream){voiceStream.getTracks().forEach(track=>track.stop());voiceStream=null}voiceIdle();$('#voiceStatus').textContent=e.name==='NotAllowedError'?'Permite el micrófono en los ajustes del sitio para dictar.':'No se pudo iniciar el micrófono. Revisa que esté disponible.';}
-};
+  setVoiceStatus('Grabando… Habla y pulsa Terminar cuando acabes.');
+ }catch(e){if(epoch!==voiceEpoch)return;voiceStarting=false;dictation=null;if(voiceStream){voiceStream.getTracks().forEach(track=>track.stop());voiceStream=null}voiceIdle();setVoiceStatus(e.name==='NotAllowedError'?'Permite el micrófono en los ajustes del sitio para dictar.':'No se pudo iniciar el micrófono. Revisa que esté disponible.');}
+}
+$('#voice').onclick=()=>{if(!dictation&&!transcribing)voiceTarget=$('#prompt');return toggleRecording()};
+window.JarvisDictation={toggle:target=>{if(!target||typeof target.value!=='string')throw Error('Campo de dictado inválido');if((dictation||transcribing||voiceStarting)&&voiceField()!==target)throw Error('Termina el dictado actual antes de cambiar de campo.');voiceTarget=target;return toggleRecording()},cancel:target=>{if(!target||voiceTarget===target)cancelDictation()},status:voiceSnapshot};
 document.addEventListener('visibilitychange',()=>{if(document.hidden)cancelDictation()});
 window.addEventListener('pagehide',cancelDictation);
 
 function schedulePoll(){clearTimeout(pollTimer);if(authenticated)pollTimer=setTimeout(pollStatus,document.hidden?60000:['off','error'].includes(enginePhase)?60000:20000)}
+let statusSequence=0;
 async function pollStatus(){
+ const sequence=++statusSequence;
  try{
-  const s=await api('/api/status');document.dispatchEvent(new CustomEvent('jarvis-engine-state',{detail:s}));ready=s.phase==='ready';activeProfile=s.profile||'chat';engineStartedAt=s.startedAt;enginePhase=s.phase;if(lastPhase===null&&!busy&&!['off','error'].includes(s.phase))window.JarvisWorkspace.selectProfile(activeProfile);
+  const s=await api('/api/status');if(sequence!==statusSequence)return;document.dispatchEvent(new CustomEvent('jarvis-engine-state',{detail:s}));ready=s.phase==='ready';activeProfile=s.profile||'chat';engineStartedAt=s.startedAt;enginePhase=s.phase;if(lastPhase===null&&!busy&&!['off','error'].includes(s.phase))window.JarvisWorkspace.selectProfile(activeProfile);
   $('#engineMessage').textContent=(s.compute?.account&&s.phase!=='off'?'Cuenta '+s.compute.account+' · '+s.profile+' · ':'')+s.message;const computeLink=$('#computeLink');computeLink.hidden=!s.compute?.kernel||s.phase==='off';if(s.compute?.kernel)computeLink.href='https://www.kaggle.com/code/'+s.compute.kernel;
   $('#statusText').textContent=ready?'Kaggle conectado':({off:'IA apagada',starting:'Iniciando IA…',stopping:'Apagando…',error:'Requiere atención',unknown:'Arranque sin confirmar'}[s.phase]||s.phase);
   $('#dot').className=ready?'online':'';
@@ -103,9 +119,10 @@ async function pollStatus(){
   syncVoiceAvailability();syncTools();$('#model').disabled=busy||!ready||activeProfile!=='chat';
   if(ready&&lastPhase!=='ready'){if(['chat','research','cyber','coding_eval','coding_eval_14b','coding_eval_27b'].includes(activeProfile))await loadModels();resumeMedia();}
   lastPhase=s.phase;
- }catch(e){ready=false;$('#send').disabled=true;$('#notice').textContent=e.message}
- finally{schedulePoll()}
+ }catch(e){if(sequence!==statusSequence)return;ready=false;$('#send').disabled=true;$('#notice').textContent=e.message}
+ finally{if(sequence===statusSequence)schedulePoll()}
 }
+document.addEventListener('jarvis-engine-refresh',()=>{if(authenticated)pollStatus()});
 async function connect(){
  $('#send').disabled=true;
  try{
@@ -156,7 +173,7 @@ $('#files').onchange=async()=>{
     continue;
    }
    if(/\.(wav|mp3|m4a|webm|ogg)$/i.test(file.name)){
-    if(!ready||activeProfile!=='chat')throw Error('Enciende Conversación para transcribir un audio.');
+    if(!ready||!supportsDictation(activeProfile))throw Error('Enciende un especialista de texto para transcribir un audio.');
     if(file.size>8000000)throw Error('El audio supera 8 MB.');
     await transcribeRecording(new Blob([file],{type:file.type.startsWith('audio/')?file.type:({'mp3':'audio/mpeg','m4a':'audio/mp4','wav':'audio/wav','ogg':'audio/ogg','webm':'audio/webm'}[file.name.split('.').pop().toLowerCase()])}));continue;
    }

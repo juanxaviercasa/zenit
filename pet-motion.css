@@ -1,0 +1,21 @@
+#jarvisPet .pet-gaze{transform:translate(var(--gaze-x,0px),var(--gaze-y,0px));transition:transform .15s ease-out}
+#jarvisPet .pet-tail{transform-origin:89px 80px;animation:pet-tail 4s ease-in-out infinite}
+#jarvisPet[data-state=sleeping] .pet-eyes{animation:none;transform:scaleY(.12);fill:#91a8bd}
+#jarvisPet[data-state=sleeping] .pet-body{animation:pet-breathe 5s ease-in-out infinite}
+#jarvisPet[data-state=sleeping] .pet-tail{animation:none}
+#jarvisPet[data-state=working] .pet-body{animation:pet-work 1.8s ease-in-out infinite}
+#jarvisPet[data-state=working] .pet-eyes{fill:#9ee6f3}
+#jarvisPet[data-state=starting] .pet-eyes{fill:#d2c3f5}
+#jarvisPet[data-state=waiting] .pet-body{animation-duration:6s}
+#jarvisPet[data-effect=greeting] .pet-body,#jarvisPet[data-effect=review] .pet-body{animation:pet-greet .65s ease-in-out 2}
+#jarvisPet[data-effect=error] .pet-eyes{fill:#e5bb83}
+#jarvisPet.pet-paused *,#jarvisPet[hidden] *{animation-play-state:paused!important}
+#petBubble{padding-right:30px}
+#petBubble button{position:absolute;right:5px;top:4px;padding:3px 7px;border:0;background:transparent;font-size:18px;line-height:1;color:inherit}
+@keyframes pet-tail{50%{transform:rotate(-13deg)}}
+@keyframes pet-breathe{50%{transform:translateY(-1px) scale(1.015)}}
+@keyframes pet-work{50%{transform:translateY(-3px) rotate(-3deg)}}
+@keyframes pet-greet{35%{transform:translateY(-9px) rotate(-7deg)}70%{transform:translateY(-2px) rotate(7deg)}}
+@media(prefers-reduced-motion:reduce){#jarvisPet *{animation:none!important;transition:none!important}#jarvisPet .pet-gaze{transform:none}}
+#jarvisPet[data-effect=greeting] .pet-eyes{transform:scaleY(1)}
+#jarvisPet[data-effect=greeting] .pet-tail{animation-duration:.4s}

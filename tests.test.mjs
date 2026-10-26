@@ -289,3 +289,31 @@ test('agent heartbeat maintains a short lease only while tasks are active',async
  for(const busy of [true,false]){const r=await worker.fetch(new Request(env.APP_ORIGIN+'/api/internal/agents/heartbeat',{method:'POST',headers:{Authorization:'Bearer bridge'},body:JSON.stringify({origin:'https://oracle.trycloudflare.com',busy})}),env);assert.equal(r.status,200);assert.deepEqual(activity,busy?{leaseSeconds:60}:{releaseLease:true})}
  data.set('session',{phase:'ready',lastActivity:123,busyUntil:9999});await e.fetch(new Request(env.APP_ORIGIN+'/api/activity',{method:'POST',body:JSON.stringify({releaseLease:true})}));assert.equal(data.get('session').lastActivity,123);assert.equal(data.get('session').busyUntil,null);
 });
+
+test('explicit closure reconciliation refuses active or recent ambiguous sessions',async()=>{
+ const {e,data}=engine();const req=()=>new Request('https://jarvis.example.com/api/reconcile',{method:'POST'});
+ data.set('session',{runId:'a',phase:'unknown',kernel:'owner/engine',startedAt:Date.now()});let calls=0;
+ e.kaggle=async()=>{calls++;return {status:'RUNNING'}};
+ assert.equal((await e.fetch(req())).status,409);assert.equal(calls,0);
+ data.get('session').startedAt=Date.now()-180000;
+ assert.equal((await e.fetch(req())).status,409);assert.equal(data.get('session').phase,'unknown');
+});
+test('explicit reconciliation clears a terminal latest session without submitting work',async()=>{
+ const {e,data}=engine();data.set('session',{runId:'a',phase:'unknown',kernel:'owner/engine',startedAt:Date.now()-180000,key:'private',origin:'https://a.trycloudflare.com'});
+ e.kaggle=async(method,body)=>{assert.equal(method,'GetKernelSessionStatus');assert.deepEqual(body,{userName:'owner',kernelSlug:'engine'});return {status:'COMPLETE'}};
+ const response=await e.fetch(new Request('https://jarvis.example.com/api/reconcile',{method:'POST'}));
+ assert.equal(response.status,200);assert.equal(data.get('session').phase,'off');assert.equal(data.get('session').key,undefined);
+});
+test('reconciliation does not overwrite a concurrent ready callback',async()=>{
+ const {e,data}=engine();data.set('session',{runId:'a',phase:'unknown',kernel:'owner/engine',startedAt:Date.now()-180000});
+ e.kaggle=async()=>{data.set('session',{runId:'a',phase:'ready'});return {status:'COMPLETE'}};
+ assert.equal((await e.fetch(new Request('https://jarvis.example.com/api/reconcile',{method:'POST'}))).status,409);assert.equal(data.get('session').phase,'ready');
+});
+test('launch rejection reports an allowlisted reason without exposing provider response',async()=>{
+ const {e,data}=engine(),original=globalThis.fetch;
+ try{globalThis.fetch=async()=>new Response('GPU quota exhausted. private-secret-value',{status:400});
+ await e.start({profile:'coding_eval_27b'});
+ assert.match(data.get('session').message,/HTTP 400/);assert.match(data.get('session').message,/cuota/);
+ assert.ok(!data.get('session').message.includes('private-secret-value'));assert.equal(data.get('session').phase,'unknown');
+ }finally{globalThis.fetch=original}
+});
