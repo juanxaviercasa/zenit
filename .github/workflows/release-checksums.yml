@@ -1,0 +1,33 @@
+name: Verify published downloads
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/release-checksums.yml']
+permissions:
+  contents: write
+jobs:
+  checksums:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify assets and publish a single authoritative checksum list
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION=$(node -p "require('./desktop/package.json').version")
+          TAG="desktop-v$VERSION"
+          gh release download "$TAG" --dir downloads --pattern '*.exe' --pattern '*.deb' --pattern '*.AppImage' --pattern '*.zip'
+          python - <<'PY'
+          import pathlib,hashlib,zipfile
+          root=pathlib.Path('downloads')
+          files=sorted(p for p in root.iterdir() if p.is_file())
+          assert any(p.suffix=='.exe' for p in files)
+          assert any(p.suffix=='.deb' for p in files)
+          assert any(p.suffix=='.AppImage' for p in files)
+          with zipfile.ZipFile(root/'Zenit-local-setup.zip') as z:
+              assert z.testzip() is None
+              assert 'setup-local.py' in z.namelist()
+          (root/'SHA256SUMS.txt').write_text(''.join(hashlib.sha256(p.read_bytes()).hexdigest()+'  '+p.name+'\n' for p in files))
+          PY
+          gh release upload "$TAG" downloads/SHA256SUMS.txt --clobber

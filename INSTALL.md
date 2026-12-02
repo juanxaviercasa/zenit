@@ -2,7 +2,7 @@
 
 ## Descargas
 
-Descarga los instaladores desde [Releases](https://github.com/juanxaviercasa/zenit/releases). Si aún se están compilando, consulta [Actions](https://github.com/juanxaviercasa/zenit/actions/workflows/desktop-release.yml). Los dos sistemas se compilan por separado.
+Descarga los instaladores desde [Releases](https://github.com/juanxaviercasa/zenit/releases). Si aún se están compilando, consulta [Actions](https://github.com/juanxaviercasa/zenit/actions/workflows/desktop-release.yml). Los dos sistemas se compilan por separado. Para verificar las descargas usa `SHA256SUMS.txt`, la lista consolidada de la publicación.
 
 - **Windows 10/11 x64:** ejecuta `Zenit-…-windows-x64-setup.exe`. Instalación por usuario, sin administrador, con accesos directos. Esta distribución aún no tiene firma de editor. La compilación no sustituye la prueba manual de micrófono y proyectos en Windows.
 - **Linux x64 Debian/Ubuntu/Kali:** instala el `.deb` con `sudo apt install ./Zenit-…-linux-amd64.deb` (usa el nombre exacto descargado).
