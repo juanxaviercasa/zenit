@@ -1,6 +1,6 @@
 {
   "name": "jarvis-desktop",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "private": true,
   "description": "Zenit: conversaci\u00f3n y proyectos con IA",
   "main": "main.cjs",

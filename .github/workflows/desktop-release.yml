@@ -31,6 +31,18 @@ jobs:
         working-directory: desktop
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - name: Bundle optional local setup and checksums
+        shell: bash
+        run: |
+          python - <<'PYTHON'
+          import pathlib,zipfile,hashlib
+          root=pathlib.Path('desktop/release')
+          with zipfile.ZipFile(root/'Zenit-local-setup.zip','w',zipfile.ZIP_DEFLATED) as z:
+              for f in ['desktop/setup-local.py','desktop/Instalar-voz-Windows.cmd','desktop/instalar-voz-linux.sh','INSTALL.md']:
+                  z.write(f,pathlib.Path(f).name)
+          files=[p for p in root.iterdir() if p.suffix in {'.exe','.deb','.AppImage','.zip'}]
+          (root/('SHA256SUMS-'+__import__('platform').system()+'.txt')).write_text(''.join(hashlib.sha256(p.read_bytes()).hexdigest()+'  '+p.name+'\n' for p in files))
+          PYTHON
       - uses: actions/upload-artifact@v4
         with:
           name: Zenit-${{ runner.os }}
@@ -38,6 +50,8 @@ jobs:
             desktop/release/*.exe
             desktop/release/*.deb
             desktop/release/*.AppImage
+            desktop/release/*.zip
+            desktop/release/SHA256SUMS-*.txt
           if-no-files-found: error
           retention-days: 30
       - name: Publish versioned installers
@@ -48,4 +62,4 @@ jobs:
           VERSION=$(node -p "require('./desktop/package.json').version")
           TAG="desktop-v$VERSION"
           gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --target "$GITHUB_SHA" --title "Zenit Desktop $VERSION" --notes "Instaladores Linux y Windows. Consulta INSTALL.md. Modelos y voces locales se instalan por separado. Windows sin firma de editor; todavía requiere validación manual en un equipo real." || gh release view "$TAG"
-          find desktop/release -maxdepth 1 -type f \( -name '*.exe' -o -name '*.deb' -o -name '*.AppImage' \) -exec gh release upload "$TAG" {} --clobber \;
+          find desktop/release -maxdepth 1 -type f \( -name '*.exe' -o -name '*.deb' -o -name '*.AppImage' -o -name '*.zip' -o -name 'SHA256SUMS-*.txt' \) -exec gh release upload "$TAG" {} --clobber \;

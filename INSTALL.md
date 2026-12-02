@@ -22,7 +22,7 @@ En Zenit elige `Local · voz y texto` y selecciona Qwen3 4B. El servicio Ollama 
 
 ## Micrófono y voces locales opcionales
 
-Instala Python 3.11 de python.org (Linux: python3 y python3-venv). Descarga el código fuente de esta misma versión y abre su carpeta `desktop`:
+Instala Python 3.11 de python.org (Linux: python3 y python3-venv). Descarga `Zenit-local-setup.zip` de Releases y extrae su contenido en una carpeta:
 
 - Windows: doble clic en `Instalar-voz-Windows.cmd`, o `py -3 setup-local.py --voice mexico`.
 - Linux: `python3 setup-local.py --voice argentina`.
