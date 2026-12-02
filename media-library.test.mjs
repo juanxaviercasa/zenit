@@ -22,3 +22,8 @@ test('cloud index rejects malformed, oversized, unsaved and excessive entries at
  const {call,data}=setup();assert.equal((await call('POST',null)).status,400);assert.equal((await call('POST',{items:[{...video,driveId:null}]})).status,400);assert.equal((await call('POST',{items:Array(51).fill(video)})).status,400);assert.equal(data.size,0);
  for(let i=0;i<500;i++)data.set('media-library:'+i,video);assert.equal((await call('POST',{items:[video]})).status,409);assert.equal(data.size,500);
 });
+
+test('music keeps audio metadata and can be filtered without becoming video',()=>{
+ const entry=normalizeMediaEntry({...video,kind:'music',duration:2.94,sampleRate:32000});
+ assert.equal(entry.kind,'music');assert.equal(entry.duration,2.94);assert.equal(entry.sampleRate,32000);assert.equal(filterMediaEntries([entry],{kind:'music'}).length,1);assert.equal(filterMediaEntries([entry],{kind:'video'}).length,0);
+});

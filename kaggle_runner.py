@@ -72,6 +72,33 @@ def check_stop():
         raise InterruptedError('Se solicitó detener la sesión')
 
 
+
+def check_bootstrap_network():
+    """Use the platform DNS as configured; never replace resolvers or bypass egress rules."""
+    from urllib.parse import urlsplit
+    callback_host = urlsplit(RUN_CONFIG['callback']).hostname
+    if not callback_host:
+        raise RuntimeError('Callback de la aplicación inválido')
+    hosts = [callback_host, 'github.com']
+    report_stage('Comprobando conectividad del entorno de Kaggle')
+    for attempt in range(2):
+        failed = False
+        for host in hosts:
+            check_stop()
+            try:
+                result = subprocess.run([sys.executable, '-c',
+                    'import socket,sys;socket.getaddrinfo(sys.argv[1],443)', host],
+                    capture_output=True, text=True, timeout=6, check=False)
+                failed = failed or result.returncode != 0
+            except subprocess.TimeoutExpired:
+                failed = True
+        if not failed:
+            return
+        if attempt == 0:
+            stop_event.wait(2)
+    raise RuntimeError('DNS de Kaggle sin conexión efectiva. Se detuvo la preparación antes de descargar o cargar modelos.')
+
+
 def command(args, timeout=600):
     check_stop()
     # Keep bootstrap interruptible: a stop request must work before model loading finishes.
@@ -126,7 +153,7 @@ def select_gguf_checkpoint(files, checkpoint):
 
 
 def context_for_alias(alias):
-    return {'qwen-coder-eval-27b':32768,'qwen-coder-eval':16384,'qwen-coder':8192}.get(alias,4096)
+    return {'qwen-research':8192,'qwen-cyber-27b':32768,'qwen-coder-eval-27b':32768,'qwen-coder-eval':16384,'qwen-coder':16384}.get(alias,4096)
 
 
 def prepare_chat():
@@ -134,7 +161,7 @@ def prepare_chat():
     import requests
     command([sys.executable, '-m', 'pip', 'install', '-q', 'openai-whisper', 'pypdf'])
     message = 'Instalando Ollama y el conector de Cloudflare'
-    validated_ollama = '0.40.11' if RUN_CONFIG.get('profile') == 'coding_eval_27b' else None
+    validated_ollama = '0.40.11' if RUN_CONFIG.get('profile') in ('coding_eval_27b','cyber') else None
     if validated_ollama:
         os.environ['OLLAMA_VERSION'] = validated_ollama
     if not shutil.which('ollama') or validated_ollama:
@@ -154,7 +181,7 @@ def prepare_chat():
         raise RuntimeError('La versión de Ollama no coincide con la validada para 27B')
     message = 'Registrando el especialista seleccionado'
     files = glob.glob('/kaggle/input/**/*.gguf', recursive=True)
-    specialist = {'coding': ('qwen-coder', 'coder'), 'coding_eval': ('qwen-coder-eval', 'qwen'), 'coding_eval_14b': ('qwen-coder-reference', 'coder'), 'coding_eval_27b': ('qwen-coder-eval-27b', 'qwen'), 'browser': ('hermes-agent', 'hermes'), 'chat': ('qwen-chat', 'qwen'), 'research': ('qwen-research', 'qwen'), 'cyber': ('whiterabbit-cyber', 'whiterabbit')}[RUN_CONFIG.get('profile', 'chat')]
+    specialist = {'coding': ('qwen-coder', 'coder'), 'coding_eval': ('qwen-coder-eval', 'qwen'), 'coding_eval_14b': ('qwen-coder-reference', 'coder'), 'coding_eval_27b': ('qwen-coder-eval-27b', 'qwen'), 'browser': ('hermes-agent', 'hermes'), 'chat': ('qwen-chat', 'qwen'), 'research': ('qwen-research', 'qwen'), 'cyber': ('qwen-cyber-27b', 'qwen')}[RUN_CONFIG.get('profile', 'chat')]
     for alias, pattern in [specialist]:
         if RUN_CONFIG.get('checkpoint'):
             chosen = select_gguf_checkpoint(files, RUN_CONFIG['checkpoint'])
@@ -186,11 +213,11 @@ def prepare_chat():
         raise RuntimeError('No se encontraron modelos GGUF compatibles en los datasets vinculados')
     message = 'Cargando el especialista en GPU para la primera consulta'
     preferred = next((name for name in model_names if name.split(':')[0] == 'qwen-coder'), model_names[0])
-    evaluation = RUN_CONFIG.get('profile') in ('coding_eval', 'coding_eval_14b', 'coding_eval_27b')
+    evaluation = RUN_CONFIG.get('profile') in ('coding_eval', 'coding_eval_14b', 'coding_eval_27b','cyber','research')
     warm_body = {'model':preferred,'stream':False,'keep_alive':'15m','options':{'num_predict':32 if evaluation else 8,'temperature':0}}
     if evaluation:
         warm_body.update({'messages':[{'role':'user','content':'Responde únicamente: listo.'}]})
-        if RUN_CONFIG.get('profile') in ('coding_eval','coding_eval_27b'):
+        if RUN_CONFIG.get('profile') in ('coding_eval','coding_eval_27b','cyber','research'):
             warm_body['think'] = False
     else:
         warm_body['prompt'] = 'Responde únicamente: listo.'
@@ -229,19 +256,20 @@ def prepare_chat():
 
 
 try:
-    command([sys.executable, '-m', 'pip', 'install', '-q', 'requests', 'fastapi', 'uvicorn'])
     threading.Thread(target=report_loop, daemon=True).start()
+    check_bootstrap_network()
+    command([sys.executable, '-m', 'pip', 'install', '-q', 'requests', 'fastapi', 'uvicorn'])
     import requests
     profile = RUN_CONFIG.get('profile', 'chat')
     os.environ['JARVIS_PROFILE'] = profile
     os.environ['JARVIS_ACCESS_KEY'] = RUN_CONFIG['key']
     cloudflared = Path('/kaggle/working/cloudflared')
-    command(['curl', '-fLsS', 'https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64', '-o', str(cloudflared)])
+    command(['curl', '-fLsS', '--retry', '4', '--retry-all-errors', '--retry-delay', '3', '--connect-timeout', '15', '--max-time', '90', 'https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64', '-o', str(cloudflared)], timeout=540)
     cloudflared.chmod(0o700)
     if profile in ('chat', 'coding', 'coding_eval', 'coding_eval_14b', 'coding_eval_27b', 'browser', 'research', 'cyber'):
         server = prepare_chat()
     else:
-        message = 'Preparando FLUX para imágenes' if profile == 'image' else ('Preparando LTX-2.5 con audio' if profile == 'video_ltx' else 'Preparando Wan para video')
+        message = 'Preparando MusicGen Small' if profile == 'music' else 'Preparando FLUX para imágenes' if profile == 'image' else ('Preparando LTX-2.5 con audio' if profile == 'video_ltx' else 'Preparando Wan para video')
         Path('/kaggle/working/media_engine.py').write_text(MEDIA_SOURCE)
         sys.path.insert(0, '/kaggle/working')
         from media_engine import prepare
@@ -250,7 +278,7 @@ try:
     router_log = open('/kaggle/working/router.log', 'w')
     processes.append(subprocess.Popen([sys.executable, '-m', 'uvicorn', server, '--host', '127.0.0.1', '--port', '8000'], cwd='/kaggle/working', stdout=router_log, stderr=subprocess.STDOUT, start_new_session=True))
     headers = {'Authorization': 'Bearer ' + RUN_CONFIG['key']}
-    wait_http('http://127.0.0.1:8000/health', headers=headers)
+    wait_http('http://127.0.0.1:8000/health', timeout=300 if profile == 'music' else 90, headers=headers)
     message = 'Conectando Kaggle con tu aplicación'
     tunnel_log = open('/kaggle/working/cloudflared.log', 'w')
     processes.append(subprocess.Popen([str(cloudflared), 'tunnel', '--url', 'http://127.0.0.1:8000', '--no-autoupdate'], stdout=tunnel_log, stderr=subprocess.STDOUT, start_new_session=True))

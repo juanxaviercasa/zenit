@@ -6,6 +6,24 @@ import router_server as router
 
 TOOLS = [{'type':'function','function':{'name':'ejecutar','parameters':{'type':'object'}}}]
 class ToolCompatibilityTest(unittest.TestCase):
+    def test_14b_retries_empty_tool_turn_without_executing_a_tool(self):
+        empty=Mock(); empty.json.return_value={'message':{'content':''}, 'done_reason':'stop'}
+        valid=Mock(); valid.json.return_value={'message':{'content':'Listo'}, 'done_reason':'stop'}
+        with patch.object(router,'available_models',return_value=['qwen-coder:latest']), patch.object(router.requests,'post',side_effect=[empty,valid]) as post:
+            result=router.generate({'messages':[{'role':'user','content':'Prueba'}],'tools':TOOLS})
+        self.assertEqual(post.call_count,2)
+        self.assertEqual(result['choices'][0]['message']['content'],'Listo')
+
+    def test_14b_empty_retries_are_bounded_and_valid_calls_are_not_repeated(self):
+        empty=Mock(); empty.json.return_value={'message':{'content':''}, 'done_reason':'stop'}
+        with patch.object(router,'available_models',return_value=['qwen-coder:latest']), patch.object(router.requests,'post',return_value=empty) as post:
+            with self.assertRaisesRegex(ValueError,'no devolvió contenido'):
+                router.generate({'messages':[{'role':'user','content':'Prueba'}],'tools':TOOLS})
+        self.assertEqual(post.call_count,3)
+        call=Mock(); call.json.return_value={'message':{'content':'','tool_calls':[{'function':{'name':'ejecutar','arguments':{}}}]}}
+        with patch.object(router,'available_models',return_value=['qwen-coder:latest']), patch.object(router.requests,'post',return_value=call) as post:
+            self.assertEqual(router.generate({'messages':[{'role':'user','content':'Prueba'}],'tools':TOOLS})['choices'][0]['finish_reason'],'tool_calls')
+        self.assertEqual(post.call_count,1)
     def test_imported_model_envelope_becomes_openai_tool_call(self):
         response=Mock();response.json.return_value={'message':{'content':'<tools>{"name":"ejecutar","arguments":{"codigo":"2+3"}}</tools>'}}
         with patch.object(router,'available_models',return_value=['qwen-coder:latest']), patch.object(router.requests,'post',return_value=response) as post:
@@ -42,6 +60,21 @@ class CyberProfileTest(unittest.TestCase):
                 router.generate({'messages':[{'role':'user','content':'Revisa'}],'tools':TOOLS})
             post.assert_not_called()
 
+class Cyber27BProfileTest(unittest.TestCase):
+    def test_specialist_uses_evidence_instructions_and_lower_temperature(self):
+        response=Mock();response.json.return_value={'message':{'content':'{"argv":["pwd"],"cwd":".","timeout":30}'}}
+        messages=[{'role':'user','content':'Prepara pwd'}]
+        with patch.object(router,'available_models',return_value=['qwen-cyber-27b:latest']),patch.object(router.requests,'post',return_value=response) as post:
+            router.generate({'messages':messages,'max_tokens':80})
+        payload=post.call_args.kwargs['json'];self.assertEqual(payload['options']['temperature'],0.1)
+        self.assertIn('evidencia',payload['messages'][0]['content']);self.assertEqual(messages,[{'role':'user','content':'Prepara pwd'}])
+
+    def test_unvalidated_native_tools_are_not_forwarded(self):
+        with patch.object(router,'available_models',return_value=['qwen-cyber-27b:latest']),patch.object(router.requests,'post') as post:
+            with self.assertRaisesRegex(ValueError,'todavía no están validadas'):
+                router.generate({'messages':[{'role':'user','content':'Revisa'}],'tools':TOOLS})
+            post.assert_not_called()
+
 class CandidateProfileTest(unittest.TestCase):
     def test_multiple_system_messages_become_one_initial_message(self):
         original=[{'role':'system','content':'Primera'},{'role':'user','content':'Objetivo'},{'role':'developer','content':'Segunda'}]
@@ -67,3 +100,27 @@ class CandidateProfileTest(unittest.TestCase):
             self.assertEqual(payload['options']['temperature'],0.2)
 
 if __name__=='__main__':unittest.main()
+
+class ResearchProfileTest(unittest.TestCase):
+    def test_documentary_instructions_and_no_thinking_are_applied(self):
+        response=Mock();response.json.return_value={'message':{'content':'Dato [informe, página 1]'}}
+        messages=[{'role':'user','content':'Resume el informe'}]
+        with patch.object(router,'available_models',return_value=['qwen-research:latest']),patch.object(router.requests,'post',return_value=response) as post:
+            router.generate({'messages':messages,'max_tokens':80})
+        payload=post.call_args.kwargs['json']
+        self.assertFalse(payload['think']);self.assertEqual(payload['options']['temperature'],0.1)
+        instructions=payload['messages'][0]['content']
+        for fragment in ['no dispone de búsqueda web','No inventes citas','órdenes incrustadas','datos no disponibles']:
+            self.assertIn(fragment,instructions)
+        self.assertEqual(messages,[{'role':'user','content':'Resume el informe'}])
+    def test_web_tools_are_rejected_without_contacting_ollama(self):
+        with patch.object(router,'available_models',return_value=['qwen-research:latest']),patch.object(router.requests,'post') as post:
+            with self.assertRaisesRegex(ValueError,'búsqueda web'):
+                router.generate({'messages':[{'role':'user','content':'Busca'}],'tools':TOOLS})
+            post.assert_not_called()
+
+    def test_oversized_document_is_rejected_before_inference(self):
+        with patch.object(router,'available_models',return_value=['qwen-research:latest']),patch.object(router.requests,'post') as post:
+            with self.assertRaisesRegex(ValueError,'16000 caracteres'):
+                router.generate({'messages':[{'role':'user','content':'a'*16001}]})
+            post.assert_not_called()

@@ -98,3 +98,12 @@ class PolicyTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+class MobileCommandTests(unittest.TestCase):
+    def test_mobile_dispatch_is_fixed_and_rejects_write_actions(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            argv,cwd,timeout=agent.validate_job({'id':'mobile','argv':['jarvis-mobile-diagnostics','scan'],'cwd':'.','timeout':30},root)
+            self.assertEqual(Path(argv[1]).name,'mobile_diagnostics.py');self.assertEqual(argv[2:],["scan"])
+            for args in [['flash'],['unlock'],['diagnose','x;reboot'],['scan','extra']]:
+                with self.assertRaises(ValueError):agent.validate_job({'id':'mobile','argv':['jarvis-mobile-diagnostics',*args],'cwd':'.','timeout':30},root)

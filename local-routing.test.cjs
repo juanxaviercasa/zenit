@@ -1,0 +1,2 @@
+const test=require('node:test'),assert=require('node:assert/strict');require('./local-routing.js');const {choose}=globalThis.JarvisLocalRouting;
+test('automatic local selection follows purpose and voice always prefers conversation model',()=>{assert.equal(choose('chat','auto'),'auto');assert.equal(choose('coding','auto'),'coder');assert.equal(choose('coding','auto',true),'auto');assert.equal(choose('coding','coder',true),'auto');for(const purpose of ['chat','coding']){assert.equal(choose(purpose,'dolphin'),'dolphin');assert.equal(choose(purpose,'dolphin',true),'dolphin')}});

@@ -1,0 +1,33 @@
+appId: site.forjavia.zenit
+productName: Zenit
+asar: false
+directories:
+  output: release
+files:
+  - '**/*'
+  - '!node_modules/electron/**'
+  - '!node_modules/electron-builder/**'
+  - '!release/**'
+  - '!**/*.test.*'
+  - '!**/*-test.py'
+  - '!examples/**'
+  - '!build.cjs'
+  - '!tooling/**'
+extraFiles:
+  - from: tooling/npm
+    to: resources/app/tooling/npm
+linux:
+  target: [AppImage, deb]
+  category: Development
+  icon: icon.svg
+  artifactName: Zenit-${version}-linux-${arch}.${ext}
+win:
+  target: [nsis]
+  artifactName: Zenit-${version}-windows-${arch}-setup.${ext}
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+publish: null

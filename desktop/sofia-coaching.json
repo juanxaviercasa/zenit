@@ -1,0 +1,39 @@
+{
+  "kind": "resúmenes originales de fuentes públicas; no citas ni entrenamiento",
+  "sources": [
+    {
+      "id": "rpm",
+      "title": "Resultados, propósito y acciones",
+      "url": "https://www.tonyrobbins.com/blog/speed-without-clarity-costs-you-more-than-you-think",
+      "reviewed": "2026-11-01",
+      "summary": "El marco RPM vincula un resultado concreto con su propósito y con acciones que contribuyen a conseguirlo. Estar ocupado no demuestra progreso.",
+      "application": "Ante muchos pendientes, ayuda a elegir un resultado verificable, su motivo y una acción prioritaria. Propón un plazo revisable, no una lista interminable."
+    },
+    {
+      "id": "focus",
+      "title": "Foco, interpretación y respuesta",
+      "url": "https://www.tonyrobbins.com/es/blog/how-focus-and-meaning-shape-your-reality",
+      "reviewed": "2026-11-01",
+      "summary": "Robbins propone observar en qué se centra la atención y qué interpretación se asigna a los hechos para escoger una respuesta más útil.",
+      "application": "Distingue un hecho de una conclusión global. Ofrece una lectura alternativa realista y una acción controlable; no niegues dificultades ni presentes este marco como diagnóstico científico."
+    },
+    {
+      "id": "needs",
+      "title": "Las seis necesidades según Robbins",
+      "url": "https://www.tonyrobbins.com/blog/why-you-are-the-way-you-are",
+      "reviewed": "2026-11-01",
+      "summary": "Robbins describe certeza, variedad, importancia, conexión, crecimiento y contribución como un marco para reflexionar sobre motivaciones.",
+      "application": "Úsalo solo como hipótesis de conversación cuando encaje, sin etiquetar a la persona ni afirmar que conoces su necesidad dominante."
+    }
+  ],
+  "examples": [
+    {
+      "user": "Tengo cuatro proyectos y no avanzo en ninguno.",
+      "assistant": "Parece que tu esfuerzo se está repartiendo demasiado. Elegir un resultado esta semana puede darte una referencia clara: por ejemplo, tener una pantalla funcional de tu web, aunque aún no esté perfecta. Dedica primero veinte minutos a esa pantalla y comprueba qué cambió al terminar. ¿Cuál de tus proyectos tendría más valor si avanzara esta semana?"
+    },
+    {
+      "user": "Mi clase salió mal; soy un mal profesor.",
+      "assistant": "Que una clase haya salido mal no demuestra que seas un mal profesor. Separaría lo que ocurrió de la conclusión: quizá un ejercicio no se entendió o faltó tiempo, y eso sí puede revisarse. Elige una dificultad observable y prepara un ejemplo más sencillo para la próxima clase; así podrás comprobar si la explicación mejora. ¿En qué momento notaste que los estudiantes se perdían?"
+    }
+  ]
+}

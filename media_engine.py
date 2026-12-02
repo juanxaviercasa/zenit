@@ -159,7 +159,7 @@ async def run_job(job):
     async with lock:
         job['status'] = 'running'
         try:
-            path = await asyncio.to_thread(generate_image if PROFILE == 'image' else generate_video, job)
+            path = await asyncio.to_thread(generate_music if PROFILE == 'music' else generate_image if PROFILE == 'image' else generate_video, job)
             job.update(status='completed', path=str(path), progress=100, stage='Completado')
         except Exception as exc:
             job.update(status='error', error=str(exc)[:300])
@@ -170,14 +170,24 @@ def public_job(job):
     return {k: v for k, v in job.items() if k not in ('path', 'prompt') and not k.startswith('_')}
 
 
+@app.on_event('startup')
+async def load_process_models():
+    # The bootstrap and uvicorn are different processes. Load weights in the
+    # serving process, never rely on globals created by the bootstrap.
+    if PROFILE == 'music':
+        await asyncio.to_thread(load_music)
+
+
 @app.get('/health')
 def health():
+    if PROFILE == 'music' and globals().get('_music_model') is None:
+        return JSONResponse({'detail':'MusicGen todavía no está cargado'},status_code=503)
     if PROFILE in ('image', 'video', 'video_ltx'):
         try:
             requests.get(COMFY + '/system_stats', timeout=10).raise_for_status()
         except requests.RequestException:
             return JSONResponse({'detail': 'El motor de imágenes no responde'}, status_code=503)
-    return {'status': 'ok', 'models': ['flux-schnell' if PROFILE == 'image' else ('ltx-2.5-distilled-q4-audio-video' if PROFILE == 'video_ltx' else 'wan22-ti2v-5b')], 'busy': any(j.get('status') in ('queued','running') for j in jobs.values())}
+    return {'status': 'ok', 'models': ['musicgen-small' if PROFILE == 'music' else 'flux-schnell' if PROFILE == 'image' else ('ltx-2.5-distilled-q4-audio-video' if PROFILE == 'video_ltx' else 'wan22-ti2v-5b')], 'busy': any(j.get('status') in ('queued','running') for j in jobs.values())}
 
 
 @app.post('/v1/media/jobs')
@@ -188,8 +198,9 @@ async def create_job(request: Request):
     try:
         body = json.loads(raw)
         prompt = body['prompt'].strip()
-        if not prompt or len(prompt) > 4000:
+        if not prompt or len(prompt) > (500 if PROFILE == 'music' else 4000):
             raise ValueError()
+        duration = music_duration(body.get('duration',5)) if PROFILE == 'music' else None
         size = int(body.get('size', 512))
         if size not in (512, 768):
             raise ValueError()
@@ -206,6 +217,8 @@ async def create_job(request: Request):
     if len(jobs) >= 20:
         return JSONResponse({'detail': 'Límite de 20 generaciones por sesión. Descarga los resultados y reinicia la IA.'}, status_code=429)
     job = {'id': secrets.token_hex(16), 'kind': 'video' if PROFILE == 'video_ltx' else PROFILE, 'status': 'queued', 'prompt': prompt, 'seed': seed, 'size': size, 'createdAt': int(time.time()*1000)}
+    if PROFILE == 'music':
+        job.update(duration=duration,model='musicgen-small',audio=True)
     if PROFILE == 'video_ltx':
         job.update(preset=preset,width=640,height=384,frames=97,steps=11,fps=24,audio=True,model='ltx-2.5-distilled-q4-audio-video')
     if PROFILE == 'video':
@@ -228,8 +241,8 @@ def result(job_id: str):
     job = jobs.get(job_id)
     if not job or job['status'] != 'completed':
         return JSONResponse({'detail': 'El resultado todavía no está disponible'}, status_code=404)
-    return FileResponse(job['path'], media_type='image/png' if PROFILE == 'image' else 'video/mp4',
-                        filename='jarvis-' + job_id + ('.png' if PROFILE == 'image' else '.mp4'))
+    return FileResponse(job['path'], media_type='audio/wav' if PROFILE == 'music' else 'image/png' if PROFILE == 'image' else 'video/mp4',
+                        filename='jarvis-' + job_id + ('.wav' if PROFILE == 'music' else '.png' if PROFILE == 'image' else '.mp4'))
 
 
 def convert_t5():
@@ -260,6 +273,13 @@ def convert_t5():
 def prepare(command, processes, check_stop, report=None):
     """Called by the bootstrap; all third-party engines listen on loopback only."""
     report = report or (lambda text: None)
+    if PROFILE == 'music':
+        report('Preparando MusicGen Small: librerías y checkpoint local')
+        command([sys.executable,'-m','pip','install','-q','transformers==4.46.3','sentencepiece==0.2.1','soundfile==0.13.1'])
+        check_stop()
+        report('Cargando MusicGen Small; no se descargan pesos adicionales')
+        music_checkpoint()
+        return ['musicgen-small']
     if PROFILE == 'image':
         report('Imágenes: obteniendo componentes (etapa 1 de 5)')
         comfy = ROOT / 'ComfyUI'

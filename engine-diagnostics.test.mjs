@@ -36,3 +36,4 @@ test('video diagnostics prefer native ComfyUI logs and retain legacy fallback',a
  assert.equal((await readEngineDiagnosticFile(files.slice(0,1),'video',fetcher)).name,'video-generation.log');
  assert.equal(await readEngineDiagnosticFile(files,'chat',fetcher),null);
 });
+test('DNS preparation failures are distinguished from model or memory errors',()=>{const d=summarizeEngineLog('curl: (6) Could not resolve host: github.com\nRuntimeError: Falló un comando de preparación; consulta el registro de Kaggle');assert.match(d.stage,/DNS/);assert.doesNotMatch(JSON.stringify(d),/github\.com/)});

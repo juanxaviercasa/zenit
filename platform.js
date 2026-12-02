@@ -1,3 +1,4 @@
+import {mobileCases} from './mobile-service.js';
 import {mediaLibraryApi} from './media-library.js';
 import {localPlatform} from './local-platform.js';
 // Personal workspace. Called only after Worker authentication and origin checks.
@@ -33,25 +34,27 @@ export async function platform(request,ctx,env){
   if(path==='/api/workspace/media')return mediaLibraryApi(request,ctx);
   if(path==='/api/connectors/drive/media'&&method==='POST'){
    const type=request.headers.get('Content-Type')?.split(';')[0];
-   if(!['image/png','video/mp4'].includes(type))return reply({detail:'Solo PNG o MP4'},415);
+   if(!['image/png','video/mp4','audio/wav'].includes(type))return reply({detail:'Solo PNG, MP4 o WAV'},415);
    const limit=20000000;
    if(Number(request.headers.get('Content-Length'))>limit)return reply({detail:'El archivo supera 20 MB'},413);
    const reader=request.body?.getReader();if(!reader)return reply({detail:'Archivo vacío'},400);
    const chunks=[];let size=0;
    try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>limit){await reader.cancel();return reply({detail:'El archivo supera 20 MB'},413)}chunks.push(value)}}finally{reader.releaseLock()}
    const bytes=new Uint8Array(size);let offset=0;for(const part of chunks){bytes.set(part,offset);offset+=part.length}
-   const valid=type==='image/png'?[137,80,78,71,13,10,26,10].every((n,i)=>bytes[i]===n):size>=12&&new TextDecoder().decode(bytes.slice(4,8))==='ftyp';
+   const valid=type==='audio/wav'?size>=44&&new TextDecoder().decode(bytes.slice(0,4))==='RIFF'&&new TextDecoder().decode(bytes.slice(8,12))==='WAVE':type==='image/png'?[137,80,78,71,13,10,26,10].every((n,i)=>bytes[i]===n):size>=12&&new TextDecoder().decode(bytes.slice(4,8))==='ftyp';
    if(!valid)return reply({detail:'El contenido no coincide con PNG o MP4'},400);
    const token=await connectorToken('drive',store,env);if(!token)return reply({detail:'Conecta Google Drive desde Conectores antes de guardar.'},409);
-   const name='jarvis-'+crypto.randomUUID()+(type==='image/png'?'.png':'.mp4');
+   const name='jarvis-'+crypto.randomUUID()+(type==='audio/wav'?'.wav':type==='image/png'?'.png':'.mp4');
    const boundary='jarvis_'+crypto.randomUUID();
    const body=new Blob(['--'+boundary+'\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n'+JSON.stringify({name,mimeType:type})+'\r\n--'+boundary+'\r\nContent-Type: '+type+'\r\n\r\n',bytes,'\r\n--'+boundary+'--\r\n']);
    const res=await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,webViewLink',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'multipart/related; boundary='+boundary},body,redirect:'manual',signal:AbortSignal.timeout(60000)});
    if(!res.ok)return reply({detail:'Drive no pudo guardar el archivo; puedes descargarlo.'},502);
    const result=await res.json();return reply({id:result.id,name:result.name,url:result.webViewLink||null},201);
   }
+  if(/^\/api\/workspace\/mobile\/cases(?:\/[a-f0-9-]{36})?$/.test(path))return mobileCases(request,ctx);
   if(path.startsWith('/api/local/'))return localPlatform(request,ctx);
   if(!env.AGENT_BRIDGE_URL){const registration=await store.get('agentBridge');if(registration&&Date.now()-registration.lastSeen<120000)env={...env,AGENT_BRIDGE_URL:registration.origin}}
+  if(path==='/api/research/search'&&method==='POST')return bridge(request,env,'/v1/research/search');
   if(path==='/api/workspace'&&method==='GET'){
    const connections={};for(const [id,p]of Object.entries(providers))connections[id]={configured:Boolean(env[p.prefix+'_CLIENT_ID']&&env[p.prefix+'_CLIENT_SECRET']),connected:Boolean(await store.get('connector:'+id))};
    return reply({connections,oracleConfigured:Boolean(env.AGENT_BRIDGE_URL&&env.AGENT_BRIDGE_TOKEN),team:JSON.parse(env.KAGGLE_TEAM_REGISTRY||'[]').map(account=>({...account,configured:Boolean(env['KAGGLE_TEAM_'+account.id.split('_').pop()+'_API_TOKEN'])})),storage:'Cloudflare Durable Object',capabilities:['projects','memory','oauth','tasks','browser','coding','voice']});

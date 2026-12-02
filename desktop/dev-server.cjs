@@ -1,3 +1,4 @@
+const {stopTree}=require('./process-tree.cjs');
 const fs=require('node:fs/promises'),path=require('node:path'),http=require('node:http'),{spawn}=require('node:child_process');
 class DevServer{
  constructor(){this.child=null;this.url=null;this.log='';this.started=0;this.lastUse=0;this.generation=0;this.watchdog=setInterval(()=>{if(this.child&&(Date.now()-this.lastUse>900000||Date.now()-this.started>3600000))this.stop()},30000);this.watchdog.unref()}
@@ -8,6 +9,6 @@ class DevServer{
  }
  touch(){this.lastUse=Date.now();return this.status()}
  status(){return {running:!!this.child,url:this.url,log:this.log}}
- stop(force=false){this.generation++;const child=this.child;this.child=null;this.url=null;if(child){try{process.kill(-child.pid,force?'SIGKILL':'SIGTERM')}catch{}if(!force){const timer=setTimeout(()=>{try{process.kill(-child.pid,'SIGKILL')}catch{}},2000);timer.unref()}}return this.status()}
+ stop(force=false){this.generation++;const child=this.child;this.child=null;this.url=null;if(child){stopTree(child,{force});if(!force){const timer=setTimeout(()=>{stopTree(child,{force:true});},2000);timer.unref()}}return this.status()}
 }
 module.exports={DevServer};

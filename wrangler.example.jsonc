@@ -1,0 +1,33 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "zenit",
+  "main": "worker.js",
+  "compatibility_date": "2026-10-24",
+  "workers_dev": true,
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": true
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "ENGINE",
+        "class_name": "KaggleEngine"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "KaggleEngine"
+      ]
+    }
+  ],
+  "vars": {
+    "APP_ORIGIN": "https://your-app.example",
+    "KAGGLE_KERNEL": "your-user/your-private-notebook",
+    "SESSION_TIMEOUT_SECONDS": "3600"
+  }
+}

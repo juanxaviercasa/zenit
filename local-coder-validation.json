@@ -1,0 +1,6 @@
+{
+  "content": "```python\ndef sumar(a, b):\n    return a + b\n```",
+  "model": "qwen2.5-coder:14b",
+  "passed": true,
+  "scope": "Prueba básica de respuesta, sin ejecutar código generado."
+}

@@ -30,6 +30,16 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
         self.env.stop()
         self.tmp.cleanup()
 
+    async def test_research_search_is_authenticated_and_returns_sources(self):
+        expected={'query':'Python docs','sources':[{'id':'S1','url':'https://docs.python.org','title':'Python','snippet':'Docs','pageOpened':False}]}
+        with patch('web_search.search',new=AsyncMock(return_value=expected)) as mocked:
+            unauthorized=await self.client.post('/v1/research/search',json={'query':'Python docs'},headers={'Authorization':'Bearer invalid'})
+            self.assertEqual(unauthorized.status_code,401);mocked.assert_not_called()
+            response=await self.client.post('/v1/research/search',json={'query':'Python docs'})
+            self.assertEqual(response.status_code,200);self.assertEqual(response.json(),expected);mocked.assert_awaited_once_with('Python docs')
+            invalid=await self.client.post('/v1/research/search',json=[])
+            self.assertEqual(invalid.status_code,400)
+
     async def test_auth_and_disabled_voice(self):
         self.assertEqual((await self.client.get('/health', headers={'Authorization': 'wrong'})).status_code, 401)
         self.assertEqual((await self.client.get('/health')).status_code, 200)

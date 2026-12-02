@@ -25,7 +25,7 @@ test('starting a media profile binds only its allowlisted dataset and server tem
 
 test('media routes require login and restrict profiles and executable templates',async()=>{
  const {env}=engine();let forwarded;
- env.ENGINE={idFromName:()=>1,get:()=>({fetch:async r=>{forwarded=await r.json();return Response.json({ok:true})}})};
+ env.ENGINE={idFromName:()=>1,get:()=>({fetch:async r=>{if(r.method==='GET')return Response.json({phase:'off'});forwarded=await r.json();return Response.json({ok:true})}})};
  const cookie='jarvis_session='+await issueSession(env.SESSION_SECRET);
  const request=body=>new Request(env.APP_ORIGIN+'/api/start',{method:'POST',headers:{Origin:env.APP_ORIGIN,Cookie:cookie,'Content-Type':'application/json'},body:JSON.stringify(body)});
  assert.equal((await worker.fetch(request({profile:'image',media:'MALICIOUS_CLIENT_SOURCE'}),env)).status,200);
@@ -145,7 +145,7 @@ test('temporary tunnel lookup errors preserve startup and request retry',async()
 });
 
 test('the public start route supplies the deployed template and ignores client code',async()=>{
- const {env}=engine();let captured;env.ENGINE={idFromName:()=>1,get:()=>({fetch:async req=>{captured=await req.json();return Response.json({phase:'starting'})}})};
+ const {env}=engine();let captured;env.ENGINE={idFromName:()=>1,get:()=>({fetch:async req=>{if(req.method==='GET')return Response.json({phase:'off'});captured=await req.json();return Response.json({phase:'starting'})}})};
  const cookie='jarvis_session='+await issueSession(env.SESSION_SECRET);
  const r=await worker.fetch(new Request('https://jarvis.example.com/api/start',{method:'POST',headers:{Cookie:cookie,Origin:'https://jarvis.example.com','Content-Type':'application/json'},body:JSON.stringify({runner:'untrusted-client-code'})}),env);
  assert.equal(r.status,200);assert.ok(captured.runner.includes('registration_deadline'));assert.ok(!captured.runner.includes('untrusted-client-code'));
@@ -231,12 +231,12 @@ test('LTX uses the primary account dedicated notebook and owned datasets',async(
  assert.equal(launch.isPrivate,true);
 });
 
-test('cybersecurity mounts the existing 7B dataset and pins the exact checkpoint',async()=>{
+test('cybersecurity pins the existing 27B checkpoint without changing Coder',async()=>{
  const {e,data}=engine();let launch;e.kaggle=async(method,body)=>{launch=body;return {versionNumber:1}};
  await e.start({profile:'cyber'});
- assert.deepEqual(launch.datasetDataSources,['juanxaviercasa/whiterabbitneo-cyber-warfare-suite-gguf']);
+ assert.deepEqual(launch.datasetDataSources,['juanxaviercasa/qwen3-8-uncensored-pentesting-gguf']);
  const encoded=launch.text.match(/base64.b64decode\('([^']+)'\)/)[1];const config=JSON.parse(atob(encoded));
- assert.equal(config.checkpoint.filename,'WhiteRabbitNeo_WhiteRabbitNeo-V3-7B-Q4_K_M.gguf');assert.equal(config.checkpoint.bytes,4683074752);
+ assert.equal(config.checkpoint.filename,'Qwen3.8-27B-Uncensored-Q4_K_M.gguf');assert.equal(config.checkpoint.bytes,16810714528);
  assert.equal(profiles.coding.checkpoint.bytes,8988111200);assert.equal(data.get('session').profile,'cyber');
 });
 
@@ -316,4 +316,42 @@ test('launch rejection reports an allowlisted reason without exposing provider r
  assert.match(data.get('session').message,/HTTP 400/);assert.match(data.get('session').message,/cuota/);
  assert.ok(!data.get('session').message.includes('private-secret-value'));assert.equal(data.get('session').phase,'unknown');
  }finally{globalThis.fetch=original}
+});
+
+test('cyber uses an explicitly assigned notebook and existing team credential pool',async()=>{const {e,data}=engine();e.env.KAGGLE_API_TOKEN_CODING='existing-team-credential';e.env.KAGGLE_TOKEN_POOL_CYBER='CODING';e.env.KAGGLE_KERNEL_CYBER='team-owner/private-cyber';let launch;const original=globalThis.fetch;globalThis.fetch=async(url,options)=>{launch={url,headers:options.headers,body:JSON.parse(options.body)};return Response.json({versionNumber:1})};try{await e.start({profile:'cyber'});assert.equal(launch.headers.Authorization,'Bearer existing-team-credential');assert.equal(launch.body.slug,'team-owner/private-cyber');assert.equal(data.get('session').pool,'CODING');assert.equal(data.get('session').profile,'cyber')}finally{globalThis.fetch=original}});
+
+test('public quota endpoint uses the assigned credential pool for cyber',async()=>{
+ const cookie='jarvis_session='+await issueSession('test-session-secret'.repeat(3));
+ const env={APP_ORIGIN:'https://jarvis.example.com',SESSION_SECRET:'test-session-secret'.repeat(3),ADMIN_PASSWORD:'test-password'.repeat(3),KAGGLE_API_TOKEN:'main-test-token',KAGGLE_KERNEL:'main/private',KAGGLE_KERNEL_CYBER:'quota-team/private-cyber',KAGGLE_TOKEN_POOL_CYBER:'VIDEO',KAGGLE_API_TOKEN_VIDEO:'existing-video-token',ENGINE:{idFromName:()=>0,get:()=>({fetch:async()=>Response.json({profile:'cyber',compute:{account:'quota-team'}})})}};
+ const original=globalThis.fetch;let called=false,observed;
+ globalThis.fetch=async(url,options)=>{called=true;observed={url,authorization:options.headers.Authorization};return Response.json({gpuQuota:{timeUsed:'0s',totalTimeAllowed:'108000s'}})};
+ try{const response=await worker.fetch(new Request(env.APP_ORIGIN+'/api/quota',{headers:{Cookie:cookie}}),env);assert.equal(response.status,200,JSON.stringify({called,observed,body:await response.clone().text()}));assert.equal((await response.json()).account,'quota-team');assert.equal(called,true);assert.equal(observed.authorization,'Bearer existing-video-token');assert.match(String(observed.url),/GetAcceleratorQuotaStatistics$/)}finally{globalThis.fetch=original}
+});
+
+test('team quota uses only registered accounts and does not launch compute',async()=>{
+ const {env}=engine();env.ENGINE={idFromName:()=>0,get:()=>({fetch:async()=>Response.json({profile:'chat'})})};env.KAGGLE_TEAM_REGISTRY=JSON.stringify([{id:'cuenta_3',username:'registered-team-three'}]);env.KAGGLE_TEAM_3_API_TOKEN='team-three-existing';const cookie='jarvis_session='+await issueSession(env.SESSION_SECRET);let called=0;const original=globalThis.fetch;
+ globalThis.fetch=async(url,options)=>{called++;assert.match(String(url),/GetAcceleratorQuotaStatistics$/);assert.equal(options.headers.Authorization,'Bearer team-three-existing');return Response.json({gpuQuota:{timeUsed:'0s',totalTimeAllowed:'108000s'}})};
+ try{const request=id=>new Request(env.APP_ORIGIN+'/api/quota?account='+encodeURIComponent(id),{headers:{Cookie:cookie}});const response=await worker.fetch(request('cuenta_3'),env);assert.equal(response.status,200);const body=await response.json();assert.equal(body.account,'registered-team-three');assert.ok(!JSON.stringify(body).includes('team-three-existing'));assert.equal((await worker.fetch(request('cuenta_99'),env)).status,400);assert.equal((await worker.fetch(request('cuenta_6'),env)).status,404);assert.equal(called,1)}finally{globalThis.fetch=original}
+});
+test('new account 8 quota uses its own credential without starting GPU',async()=>{
+ const {env}=engine();env.ENGINE={idFromName:()=>0,get:()=>({fetch:async()=>Response.json({profile:'chat'})})};env.KAGGLE_TEAM_REGISTRY=JSON.stringify([{id:'cuenta_8',username:'registered-team-eight'}]);env.KAGGLE_TEAM_8_API_TOKEN='team-eight-existing';const cookie='jarvis_session='+await issueSession(env.SESSION_SECRET);let called=0;const original=globalThis.fetch;
+ globalThis.fetch=async(url,options)=>{called++;assert.match(String(url),/GetAcceleratorQuotaStatistics$/);assert.equal(options.headers.Authorization,'Bearer team-eight-existing');return Response.json({gpuQuota:{timeUsed:'0s',totalTimeAllowed:'108000s'}})};
+ try{const request=id=>new Request(env.APP_ORIGIN+'/api/quota?account='+encodeURIComponent(id),{headers:{Cookie:cookie}});const response=await worker.fetch(request('cuenta_8'),env);assert.equal(response.status,200);const body=await response.json();assert.equal(body.account,'registered-team-eight');assert.ok(!JSON.stringify(body).includes('team-eight-existing'));assert.equal((await worker.fetch(request('cuenta_99'),env)).status,400);assert.equal((await worker.fetch(request('cuenta_6'),env)).status,404);assert.equal(called,1)}finally{globalThis.fetch=original}
+});
+
+test('quota rejection without an accepted version can reconcile a confirmed missing notebook',async()=>{
+ const {e,data}=engine();data.set('session',{runId:'rejected',phase:'unknown',kernel:'owner/new-engine',startedAt:Date.now()-180000,lastSeen:0,launchRejection:'quota',key:'runtime-private'});e.kaggle=async()=>{const error=Error('missing');error.kaggleStatus=404;throw error};const response=await e.fetch(new Request('https://jarvis.example.com/api/reconcile',{method:'POST'}));assert.equal(response.status,200);assert.equal(data.get('session').phase,'off');assert.equal(data.get('session').key,undefined);
+});
+
+test('missing notebook never clears accepted, contacted or ambiguous launches',async()=>{
+ for(const extra of [{version:1},{lastSeen:Date.now()},{launchRejection:undefined}]){const {e,data}=engine();data.set('session',{runId:'ambiguous',phase:'unknown',kernel:'owner/new-engine',startedAt:Date.now()-180000,lastSeen:0,launchRejection:'quota',...extra});e.kaggle=async()=>{const error=Error('missing');error.kaggleStatus=404;throw error};const response=await e.fetch(new Request('https://jarvis.example.com/api/reconcile',{method:'POST'}));assert.equal(response.status,503);assert.equal(data.get('session').phase,'unknown')}
+});
+
+test('web search requires login, validates query and uses workspace without GPU',async()=>{
+ const {env}=engine();let forwards=0;env.ENGINE={idFromName:()=>0,get:()=>({fetch:async request=>{forwards++;assert.equal(new URL(request.url).pathname,'/api/research/search');assert.deepEqual(await request.json(),{query:'Python docs'});return Response.json({sources:[]})}})};const cookie='jarvis_session='+await issueSession(env.SESSION_SECRET);
+ const request=(body,authenticated=true)=>new Request(env.APP_ORIGIN+'/api/research/search',{method:'POST',headers:{Origin:env.APP_ORIGIN,'Content-Type':'application/json',...(authenticated?{Cookie:cookie}:{})},body:JSON.stringify(body)});
+ assert.equal((await worker.fetch(request({query:'Python docs'},false),env)).status,401);
+ assert.equal((await worker.fetch(request({query:'x'}),env)).status,400);
+ assert.equal((await worker.fetch(request({query:'private\nquery'}),env)).status,400);
+ assert.equal((await worker.fetch(request({query:' Python docs '}),env)).status,200);assert.equal(forwards,1);
 });

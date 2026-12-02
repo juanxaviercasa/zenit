@@ -1,0 +1,6 @@
+{
+  "model": "qwen3:4b-instruct",
+  "first": "4",
+  "second": "Xavier",
+  "passed": true
+}

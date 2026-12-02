@@ -1,0 +1,7 @@
+// Shared transcript checks; never substitute canned replies for model output.
+(function(root){
+ const normalize=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim();
+ function echo(text,spoken){const a=normalize(text),b=normalize(spoken);if(!a||!b)return false;if(a===b)return true;const words=a.split(' ');if(words.length<4)return false;return b.includes(a)||words.filter(w=>b.split(' ').includes(w)).length/words.length>.85}
+ function wav(blocks,rate){const count=blocks.reduce((n,b)=>n+b.length,0);if(!Number.isInteger(rate)||rate<8000||rate>192000||count>rate*60)throw Error('Audio fuera de límite');const buffer=new ArrayBuffer(44+count*2),view=new DataView(buffer);const write=(at,s)=>{for(let i=0;i<s.length;i++)view.setUint8(at+i,s.charCodeAt(i))};write(0,'RIFF');view.setUint32(4,36+count*2,true);write(8,'WAVE');write(12,'fmt ');view.setUint32(16,16,true);view.setUint16(20,1,true);view.setUint16(22,1,true);view.setUint32(24,rate,true);view.setUint32(28,rate*2,true);view.setUint16(32,2,true);view.setUint16(34,16,true);write(36,'data');view.setUint32(40,count*2,true);let offset=44;for(const b of blocks)for(const value of b){const x=Math.max(-1,Math.min(1,value));view.setInt16(offset,x<0?x*32768:x*32767,true);offset+=2}return buffer}
+ const api={echo,normalize,wav};if(typeof module!=='undefined')module.exports=api;else root.JarvisVoiceTurns=api;
+})(typeof window!=='undefined'?window:globalThis);

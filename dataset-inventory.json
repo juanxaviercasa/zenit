@@ -55,7 +55,9 @@
     {
       "ref": "juanxaviercasa/acestep-15-music-studio",
       "name": "ACE Step 1.5 Music Generation Studio",
-      "bytesReported": 0
+      "bytesReported": 10092100853,
+      "lastCheckedAt": "2026-10-28",
+      "fileCount": 27
     },
     {
       "ref": "juanxaviercasa/timesfm-25-200m-forecasting",
@@ -130,7 +132,9 @@
     {
       "ref": "juanxaviercasa/musicgen-small-audio",
       "name": "MusicGen Small Audio Model",
-      "bytesReported": 1464934684
+      "bytesReported": 2367653971,
+      "lastCheckedAt": "2026-10-28",
+      "fileCount": 8
     },
     {
       "ref": "juanxaviercasa/flux1-schnell-pack",

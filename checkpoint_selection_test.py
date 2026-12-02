@@ -18,6 +18,7 @@ class ContextBudgetTest(unittest.TestCase):
   fn=next(n for n in module.body if isinstance(n,ast.FunctionDef) and n.name=='context_for_alias')
   ns={};exec(compile(ast.Module(body=[fn],type_ignores=[]),'context','exec'),ns);context=ns['context_for_alias']
   self.assertEqual(context('qwen-coder-eval-27b'),32768)
+  self.assertEqual(context('qwen-cyber-27b'),32768)
   self.assertEqual(context('qwen-coder-eval'),16384)
   self.assertEqual(context('qwen-coder'),8192)
   self.assertEqual(context('hermes-agent'),4096)

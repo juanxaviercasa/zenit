@@ -1,36 +1,11 @@
-# JARVIS · Tu espacio de trabajo
+# Zenit
 
-Aplicación personal en https://jarvis.forjavia.site con espacios separados de conversación, programación y creación multimedia. Cloudflare sirve la web y controla las sesiones; Kaggle ejecuta los modelos bajo demanda; Oracle ejecuta tareas de código y navegador; Desktop permite trabajar con archivos locales.
+Asistente web y Desktop para conversar, trabajar con proyectos y usar modelos locales o motores conectados a Kaggle.
 
-**Estado vigente, pruebas y pendientes:** [DELIVERY-STATUS.md](DELIVERY-STATUS.md). Los documentos de evaluación conservan ejecuciones históricas, incluidas las que fallaron.
+**[Descargar instaladores](https://github.com/juanxaviercasa/zenit/releases) · [Guía de instalación](INSTALL.md) · [Estado de compilaciones](https://github.com/juanxaviercasa/zenit/actions/workflows/desktop-release.yml)**
 
-## Desktop Linux x64
+Desktop incluye proyectos locales con recuperación, vista previa web, integración Expo y conversación local con Ollama. La voz opcional utiliza Whisper y Piper. Las personalidades son configuraciones inspiradas, no modelos entrenados ni representantes reales de las personas citadas.
 
-[Descargar JARVIS Desktop 0.2.5 y SHA256SUMS](https://github.com/juanxaviercasa/jarvis/releases/tag/v0.2.5). Comprueba el hash, extrae el paquete y ejecuta `install.sh` sin sudo. La sesión es independiente de la del navegador. Incluye carpeta local, autoguardado, versiones recuperables, propuestas de IA, habilidades, consola y vista previa HTTP. Consulta [desktop/README.md](desktop/README.md).
+Los instaladores Linux y Windows se generan en sus sistemas respectivos. El código fue probado en Linux; Windows necesita validación funcional en una computadora real. Modelos, credenciales y archivos personales no se incluyen.
 
-## Desarrollo y despliegue
-
-Requiere Node 22. En Cloudflare importa este repositorio como Worker con instalación `npm ci`, build `npm run build` y deploy `npx wrangler deploy`.
-
-```
-npm ci
-npm test
-npm run build
-npm run dev
-```
-
-Configura como secretos `ADMIN_PASSWORD` (al menos 16 caracteres), `SESSION_SECRET` (al menos 32) y `KAGGLE_API_TOKEN`. Los perfiles del equipo usan secretos de token separados y notebooks explícitos; las variables no secretas están en `wrangler.jsonc`. Nunca subas credenciales ni scripts privados generados con claves temporales.
-
-El dominio personalizado y los conectores se configuran una vez. Para desarrollo local usa `.dev.vars`, ignorado por Git. El arranque remoto de Kaggle requiere un callback HTTPS público. Los cambios publicados en main pueden desplegarse mediante Workers Builds.
-
-## Documentación
-
-- [Motores, progreso y apagado](ENGINE-MONITOR.md)
-- [Programación y modelos](CODING-MODEL-INTEGRATION.md)
-- [Oracle, voz y conectores](INTEGRATIONS.md)
-- [Consola Kali y permisos](KALI-CONSOLE.md)
-- [Biblioteca y persistencia multimedia](MEDIA-LIBRARY.md)
-- [Video Wan](VIDEO-VALIDATION.md) y [LTX con audio](LTX25-INTEGRATION.md)
-- [Dirección creativa](CREATIVE-DIRECTION.md)
-
-Los modelos y servicios están sujetos a memoria, cuota y disponibilidad. La web sigue accesible con la GPU apagada. La lectura de un dataset o un arranque correcto no prueba por sí solo que una inferencia cumpla el objetivo.
+Lee [INSTALL.md](INSTALL.md) antes de instalar o desplegar tu propia instancia. El repositorio conserva identificadores internos `jarvis` para compatibilidad con instalaciones anteriores.

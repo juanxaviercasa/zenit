@@ -22,6 +22,11 @@ class CommandProposalTest(unittest.TestCase):
     def test_accepts_direct_proposal_or_clarification(self):
         for value in [{'argv':['/bin/pwd'],'cwd':'.','timeout':30},{'question':'¿Cuál es el objetivo autorizado?'}]:
             self.assertEqual(router.validate_command_proposal(json.dumps(value),'Consulta el directorio actual'),value)
+    def test_negated_listing_does_not_disable_pwd_validation(self):
+        for goal in ['Consulta el directorio de trabajo actual, sin listar archivos','Muestra el directorio actual sin mostrar los archivos']:
+            with self.assertRaises(ValueError):
+                router.validate_command_proposal(json.dumps({'argv':['ls'],'cwd':'.','timeout':30}),goal)
+            self.assertEqual(router.validate_command_proposal(json.dumps({'argv':['pwd'],'cwd':'.','timeout':30}),goal)['argv'],['pwd'])
     def test_listing_current_directory_is_not_misclassified_as_pwd(self):
         value={'argv':['ls','-la'],'cwd':'.','timeout':30}
         self.assertEqual(router.validate_command_proposal(json.dumps(value),'Muestra los archivos del directorio actual'),value)

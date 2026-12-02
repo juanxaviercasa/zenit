@@ -1,0 +1,2 @@
+const test=require('node:test'),assert=require('node:assert/strict'),clock=require('./local-clock.cjs');
+test('current date and year use Lima including the UTC year boundary',()=>{const instant=new Date('2026-01-01T02:00:00Z');assert.match(clock.question('¿En qué año estamos?',instant).content,/2025/);assert.match(clock.question('¿Qué fecha es hoy?',instant).content,/31.*diciembre.*2025/);assert.equal(clock.question('¿En qué año nació Newton?',instant),null);assert.match(clock.context(instant),/America\/Lima/)});

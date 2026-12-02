@@ -11,3 +11,20 @@ access_token
 kaggle.json
 runner-template.js
 public/
+
+# Installed package-manager runtime; bundled in Desktop artifacts, never committed.
+desktop/tooling/
+
+# Standalone mobile runtime; not source code.
+local-kali/tools/
+# Distribution and private runtime data
+release/
+outputs/
+*.onnx
+*.gguf
+*.wav
+*.mp4
+*.zip
+*.tar.gz
+profile.json
+*token*.png

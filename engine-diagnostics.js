@@ -8,6 +8,7 @@ export function summarizeEngineLog(value, secrets=[]){
  const specific=errors.filter(item=>!/ComfyUI no pudo iniciar|Falló un comando de preparación/.test(item[0]));
  const error=errors.length?clean((specific.at(-1)||errors.at(-1))[0]):null;
  if(!log)return {available:false,stage:'Kaggle todavía no ofrece registros de esta ejecución.'};
+ if(/DNS de Kaggle sin conexión efectiva|curl: \(6\) Could not resolve host|curl: \(28\) Resolving timed out/.test(log))return {available:true,stage:'Falló la resolución DNS al descargar un componente; no se llegó a cargar el modelo.'};
  if(/CUDA out of memory|OutOfMemoryError/i.test(log))return {available:true,stage:'El motor informó memoria insuficiente.'};
  for(const [pattern,stage] of [
   [/ComfyUI no pudo iniciar/,'ComfyUI terminó antes de iniciar su servidor.'],

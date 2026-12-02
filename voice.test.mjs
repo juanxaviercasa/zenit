@@ -21,7 +21,7 @@ function setup({supported=true,permission=true,transcript='hola mundo',profile='
  const denied=new Error('denied');Object.defineProperty(denied,'name',{value:'NotAllowedError'});
  const mediaDevices={getUserMedia:async()=>permission?stream:Promise.reject(denied)};
  const api=apiHandler|| (async()=>({text:transcript}));
- const context=vm.createContext({$,api,busy:false,ready:true,activeProfile:profile,document:{addEventListener(){},dispatchEvent(event){events.push(event);return true}},window:{isSecureContext:true,MediaRecorder:supported?Recorder:undefined,addEventListener(){}},navigator:{mediaDevices},MediaRecorder:supported?Recorder:undefined,Blob,setTimeout,AbortController,CustomEvent,Event});
+ const context=vm.createContext({$,api,syncTools(){},busy:false,ready:true,activeProfile:profile,document:{addEventListener(){},dispatchEvent(event){events.push(event);return true}},window:{isSecureContext:true,MediaRecorder:supported?Recorder:undefined,addEventListener(){}},navigator:{mediaDevices},MediaRecorder:supported?Recorder:undefined,Blob,setTimeout,AbortController,CustomEvent,Event});
  vm.runInContext('// Recording starts only'+script,context);
  return {$,instances,tracks,context,events};
 }
@@ -61,7 +61,7 @@ test('unsupported browser keeps text entry available',()=>{
 test('attachments accept source files, preserve newlines and reject binary or oversized files',async()=>{
  const node=()=>({value:'chat',files:[],textContent:'',append(){},replaceChildren(){},setAttribute(){}});
  const nodes={},events=[];const $=s=>nodes[s]??=node();
- const context=vm.createContext({$,ready:false,busy:false,activeProfile:'chat',dictation:null,transcribing:false,attachments:[],catalog:[],mediaCache:new Map(),document:{createElement:node,createTextNode:t=>t,addEventListener(){}}});
+ const context=vm.createContext({$,ready:false,busy:false,activeProfile:'chat',dictation:null,transcribing:false,voiceStarting:false,attachments:[],catalog:[],mediaCache:new Map(),document:{createElement:node,createTextNode:t=>t,addEventListener(){}}});
  const tools=html.split('// Tools and long-running')[1].split('renderHistory();render();connect();')[0];
  vm.runInContext(html.match(/function supportsDictation\(profile\)\{[^\n]+/)[0]+'\n// Tools and long-running'+tools,context);
  $('#files').files=[{name:'test.py',size:20,text:async()=>'print("hello")\n'}];
@@ -112,4 +112,13 @@ test('an error from a cancelled recorder cannot cancel the new recording',async(
  const {$,context,instances}=setup();await $('#voice').onclick();const old=instances[0];
  context.window.JarvisDictation.cancel();await $('#voice').onclick();old.onerror();
  assert.equal(instances[1].state,'recording');assert.equal($('#prompt').readOnly,true);context.window.JarvisDictation.cancel();
+});
+
+test('local Desktop dictation works with Kaggle off and never calls its transcription API',async()=>{
+ const {$,context,tracks}=setup({apiHandler:()=>{throw Error('Kaggle must not be called')}});
+ context.ready=false;context.window.JarvisLocalProvider={selected:()=>true};let calls=0;
+ context.window.jarvisDesktop={localTranscribe:async bytes=>{calls++;assert.ok(bytes.byteLength>0);return {text:'voz local'}}};
+ vm.runInContext('syncVoiceAvailability()',context);assert.equal($('#voice').disabled,false);
+ await $('#voice').onclick();await $('#voice').onclick();await new Promise(r=>setTimeout(r,0));
+ assert.equal(calls,1);assert.equal($('#prompt').value,'Borrador voz local');assert.equal(tracks[0].stopped,true);
 });

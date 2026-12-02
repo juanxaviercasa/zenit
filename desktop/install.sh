@@ -12,8 +12,8 @@ test -x "$target/jarvis-desktop" || { echo "No se encuentra el ejecutable instal
 cat > "$install_home/.local/share/applications/jarvis-desktop.desktop" <<DESKTOP
 [Desktop Entry]
 Type=Application
-Name=JARVIS Desktop
-Comment=Proyectos locales, autoguardado y JARVIS web
+Name=Zenit Desktop
+Comment=Proyectos locales, autoguardado y tu asistente web
 Exec="$target/jarvis-desktop"
 Icon=$target/icon.svg
 Terminal=false
@@ -23,9 +23,14 @@ DESKTOP
 chmod 755 "$install_home/.local/share/applications/jarvis-desktop.desktop"
 for desktop_dir in "$install_home/Desktop" "$install_home/Escritorio"; do
   shortcut="$desktop_dir/JARVIS Desktop.desktop"
+  if [ -f "$shortcut" ]; then mv "$shortcut" "$desktop_dir/Zenit Desktop.desktop"; fi
+  if [ -f "$desktop_dir/Sofía Desktop.desktop" ]; then mv "$desktop_dir/Sofía Desktop.desktop" "$desktop_dir/Zenit Desktop.desktop"; fi
+  if [ -f "$desktop_dir/Espacio IA Desktop.desktop" ]; then mv "$desktop_dir/Espacio IA Desktop.desktop" "$desktop_dir/Zenit Desktop.desktop"; fi
+  if [ -f "$desktop_dir/Zennik Desktop.desktop" ]; then mv "$desktop_dir/Zennik Desktop.desktop" "$desktop_dir/Zenit Desktop.desktop"; fi
+  shortcut="$desktop_dir/Zenit Desktop.desktop"
   if [ -f "$shortcut" ]; then
     cp "$install_home/.local/share/applications/jarvis-desktop.desktop" "$shortcut"
     chmod 755 "$shortcut"
   fi
 done
-printf 'Instalado. Abre JARVIS Desktop desde el menú de aplicaciones.\n'
+printf 'Instalado. Abre Zenit Desktop desde el menú de aplicaciones.\n'

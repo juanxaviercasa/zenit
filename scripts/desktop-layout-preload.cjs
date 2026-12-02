@@ -1,0 +1,2 @@
+const {contextBridge}=require('electron');let listener;
+contextBridge.exposeInMainWorld('jarvisDesktop',{status:async()=>({project:'Proyecto de prueba',paneVisible:false}),openProject:async()=>null,mobileCreate:async()=>({shown:true}),propose:async()=>({queued:true}),showTools:async()=>{listener?.(true);return {visible:true}},hideTools:async()=>{listener?.(false);return {visible:false}},onPane:fn=>{listener=fn;return()=>listener=null}});

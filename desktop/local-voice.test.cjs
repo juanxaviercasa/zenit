@@ -1,0 +1,3 @@
+const test=require('node:test'),assert=require('node:assert/strict'),{transcribe,speak}=require('./local-voice.cjs');
+test('local voice rejects non-audio and oversized or empty speech before launching a process',async()=>{await assert.rejects(transcribe('https://external/audio'));await assert.rejects(transcribe(new Uint8Array(8300000)));await assert.rejects(speak(''));await assert.rejects(speak('x'.repeat(3001)))});
+test('voice context is bounded and cannot carry arbitrary data',async()=>{await assert.rejects(transcribe(new Uint8Array(1),'x'.repeat(1001)));await assert.rejects(transcribe(new Uint8Array(1),{command:'run'}))});

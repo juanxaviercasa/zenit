@@ -52,6 +52,12 @@ def validate_job(job, root):
     if executable in BLOCKED:
         raise ValueError('No se aceptan shells, elevación de permisos ni envoltorios de ejecución.')
     # All metacharacters are literal arguments, never parsed by a shell.
+    if argv[0]=='jarvis-mobile-diagnostics':
+        valid=(len(argv)==2 and argv[1] in ('scan','scan-ios')) or (len(argv)==3 and argv[1] in ('diagnose','diagnose-ios','pair-ios') and re.fullmatch(r'[a-f0-9]{12}',argv[2]))
+        if not valid:raise ValueError('Solo se permiten detección y diagnóstico móvil de lectura.')
+        module=Path(__file__).with_name('mobile_diagnostics.py')
+        if not module.is_file():raise ValueError('Falta actualizar el módulo móvil del conector.')
+        argv=[sys.executable,str(module),*argv[1:]]
     resolved = shutil.which(argv[0])
     if not resolved:
         raise ValueError('El programa solicitado no está instalado o no está en PATH.')
@@ -76,17 +82,18 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 class Client:
-    def __init__(self, origin, token):
+    def __init__(self, origin, token, local_model=None):
+        self.local_model=local_model
         self.origin, self.token = validate_origin(origin), token
         self.opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
 
     def request(self, route, body=None):
-        if route not in ('poll', 'result'):
+        if route not in ('poll', 'result','inference/poll','inference/result','inference/heartbeat'):
             raise ValueError('Ruta local desconocida.')
         request = urllib.request.Request(self.origin + '/api/local/agent/' + route,
             data=None if body is None else json.dumps(body).encode(),
             headers={'Authorization': 'Bearer ' + self.token, 'Origin': self.origin,
-                     'X-Jarvis-Agent': 'local-kali/2', 'User-Agent': 'JARVIS-Local/1', 'Content-Type': 'application/json'},
+                     'X-Jarvis-Agent': 'local-kali/4', 'X-Jarvis-Local-Model':'enabled' if self.local_model else 'disabled', 'User-Agent': 'JARVIS-Local/1', 'Content-Type': 'application/json'},
             method='GET' if body is None else 'POST')
         try:
             with self.opener.open(request, timeout=20) as response:
@@ -220,6 +227,8 @@ def main():
     parser.add_argument('--root', required=True, help='Directorio local autorizado para trabajos')
     parser.add_argument('--token-file', help='Archivo privado 0600; si se omite pide el token sin eco')
     parser.add_argument('--audit', default='~/.local/state/jarvis-kali/audit.jsonl')
+    parser.add_argument('--inference-only',action='store_true',help='Solo responde consultas locales; no recibe comandos de Kali')
+    parser.add_argument('--local-model', default=None, help='Activa consultas de texto al modelo Ollama local instalado; no ejecuta herramientas')
     parser.add_argument('--poll-seconds', type=int, default=10)
     args = parser.parse_args()
     if os.geteuid() == 0:
@@ -240,13 +249,32 @@ def main():
         token = getpass.getpass('Token de emparejamiento de JARVIS (no se muestra): ').strip()
     if not 32 <= len(token) <= 512 or any(c.isspace() for c in token):
         parser.error('Token de emparejamiento inválido.')
-    client, seen = Client(args.server, token), set()
+    client, seen = Client(args.server, token, args.local_model), set()
     interval = min(60, max(5, args.poll_seconds))
     audit_path = Path(args.audit).expanduser()
     print('Conector saliente activo para', client.origin, '\nRaíz:', root)
     print('Política desde JARVIS: solicitar, aprobar rutinas o acceso completo por 1 hora.\nSi no hay autorización vigente, se pide aprobación aquí. Ctrl+C desconecta.')
     while True:
         try:
+            if args.local_model:
+                item=client.request('inference/poll').get('job')
+                if item:
+                    from local_model import chat
+                    try:
+                        from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
+                        with ThreadPoolExecutor(max_workers=1) as pool:
+                            pending=pool.submit(chat,item['messages'],args.local_model)
+                            while True:
+                                try:
+                                    answer={'id':item['id'],'status':'completed',**pending.result(timeout=10)}
+                                    break
+                                except FutureTimeout:
+                                    client.request('inference/heartbeat')
+                    except Exception:answer={'id':item['id'],'status':'error'}
+                    client.request('inference/result',answer)
+            if args.inference_only:
+                time.sleep(interval)
+                continue
             data = client.request('poll')
             job = data.get('job') if isinstance(data, dict) else None
             if job:

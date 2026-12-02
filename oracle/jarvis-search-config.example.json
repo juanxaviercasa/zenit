@@ -1,0 +1,1 @@
+{"use_default_settings":{"engines":{"keep_only":["brave"]}},"server":{"secret_key":"GENERAR_EN_SERVIDOR_NO_GUARDAR_EN_GIT","limiter":false,"image_proxy":false},"search":{"safe_search":1,"formats":["html","json"]},"outgoing":{"request_timeout":8.0,"max_request_timeout":12.0},"engines":[{"name":"brave","disabled":false}]}

@@ -1,14 +1,27 @@
 {
   "name": "jarvis-desktop",
-  "version": "0.2.5",
+  "version": "0.8.0",
   "private": true,
-  "description": "JARVIS Desktop para proyectos locales",
+  "description": "Zenit: conversaci\u00f3n y proyectos con IA",
   "main": "main.cjs",
   "scripts": {
     "start": "electron .",
-    "test": "node --test renderer-files.test.cjs new-file.test.cjs core.test.cjs ai-project.test.cjs dev-server.test.cjs skills.test.cjs voice.test.cjs install.test.cjs connection-ui.test.cjs"
+    "test": "node --test renderer-files.test.cjs new-file.test.cjs import-file.test.cjs core.test.cjs ai-project.test.cjs dev-server.test.cjs skills.test.cjs voice.test.cjs install.test.cjs connection-ui.test.cjs window-flow.test.cjs local-pane.test.cjs bridge-policy.test.cjs phone-preview.test.cjs application-runner.test.cjs process-tree.test.cjs expo-project.test.cjs local-model.test.cjs local-voice.test.cjs microphone-policy.test.cjs voice-stream.test.cjs math-speech.test.cjs local-clock.test.cjs personality.test.cjs",
+    "prepare:tooling": "node prepare-tooling.cjs",
+    "dist": "electron-builder --config electron-builder.yml"
   },
   "devDependencies": {
-    "electron": "45.0.0"
-  }
+    "electron": "45.0.0",
+    "electron-builder": "^26.0.12"
+  },
+  "dependencies": {
+    "mathjs": "15.2.0",
+    "qrcode": "^1.5.4",
+    "speech-rule-engine": "4.1.5"
+  },
+  "author": {
+    "name": "Zenit contributors",
+    "email": "juanxaviercasa@users.noreply.github.com"
+  },
+  "homepage": "https://github.com/juanxaviercasa/zenit"
 }

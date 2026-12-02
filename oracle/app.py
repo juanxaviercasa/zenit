@@ -1,3 +1,4 @@
+from delivery_status import delivery_failure
 """Authenticated Oracle control plane; model requests stay behind the Worker.
 
 No uploaded SSH keys, arbitrary shell endpoints or Docker socket HTTP proxy.
@@ -90,6 +91,19 @@ async def body(request):
     if len(raw) > 100000:
         raise ValueError('Petición demasiado grande')
     return json.loads(raw)
+
+
+@app.post('/v1/research/search')
+async def research_search(request: Request):
+    from web_search import search
+    try:
+        data=await body(request)
+        if not isinstance(data,dict):raise ValueError('Consulta inválida')
+        return await search(data.get('query'),data['brand']) if data.get('brand') else await search(data.get('query'))
+    except (ValueError,TypeError):
+        return JSONResponse({'detail':'Búsqueda inválida: usa de 2 a 300 caracteres.'},status_code=400)
+    except Exception:
+        return JSONResponse({'detail':'El buscador no pudo completar la consulta. No se inventaron resultados.'},status_code=503)
 
 
 @app.post('/v1/documents/extract')
@@ -428,6 +442,9 @@ async def run(job):
                             job['result'] = str(event.get('text', ''))[:60000]
                         if job['kind'] == 'browser' and job.get('visitedUrls'):
                             job['result'] += '\n\nPáginas abiertas registradas por JARVIS:\n' + '\n'.join(job['visitedUrls'])
+                    elif event.get('type') == 'delivery_error':
+                        label = delivery_failure(event.get('text'))
+                        if label: job['deliveryError'] = label
                     elif event.get('type') == 'incomplete':
                         job['incomplete'] = True
                     elif event.get('type') == 'verification':
@@ -465,7 +482,7 @@ async def run(job):
     except Exception as error:
         if log:
             log.write(('ControllerError: '+type(error).__name__+': '+str(error)[:500]+'\n').encode())
-        job.update(status='error', stage=('Comprobaciones no aprobadas. Revisa el informe; los archivos se conservaron.' if job.get('verification', {}).get('passed') is False else 'El navegador no verificó todo el objetivo. Revisa el resultado parcial.' if job.get('incomplete') else 'El agente falló. Revisa el registro y el estado del motor.'))
+        job.update(status='error', stage=('Comprobaciones no aprobadas. Revisa el informe; los archivos se conservaron.' if job.get('verification', {}).get('passed') is False else 'El navegador no verificó todo el objetivo. Revisa el resultado parcial.' if job.get('incomplete') else job.get('deliveryError') or 'El agente falló. Revisa el registro y el estado del motor.'))
     finally:
         if process and process.returncode is None:
             with contextlib.suppress(ProcessLookupError):

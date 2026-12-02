@@ -1,0 +1,49 @@
+[
+  {
+    "id": "female",
+    "name": "Femenina · Argentina · Daniela",
+    "file": "es_AR-daniela-high.onnx"
+  },
+  {
+    "id": "male",
+    "name": "Masculina · España · DaveFX",
+    "file": "es_ES-davefx-medium.onnx"
+  },
+  {
+    "id": "female_es",
+    "name": "Femenina · España · Sharvard",
+    "file": "es_ES-sharvard-medium.onnx",
+    "speaker": 1
+  },
+  {
+    "id": "male_es_sharvard",
+    "name": "Masculina · España · Sharvard",
+    "file": "es_ES-sharvard-medium.onnx",
+    "speaker": 0
+  },
+  {
+    "id": "mx_ald",
+    "name": "Masculina · México · ALD",
+    "file": "es_MX-ald-medium.onnx"
+  },
+  {
+    "id": "mx_claude",
+    "name": "Femenina · México · Claude",
+    "file": "es_MX-claude-high.onnx"
+  },
+  {
+    "id": "es_carlfm",
+    "name": "España · CarlFM",
+    "file": "es_ES-carlfm-x_low.onnx"
+  },
+  {
+    "id": "es_mls10246",
+    "name": "España · MLS 10246",
+    "file": "es_ES-mls_10246-low.onnx"
+  },
+  {
+    "id": "es_mls9972",
+    "name": "España · MLS 9972",
+    "file": "es_ES-mls_9972-low.onnx"
+  }
+]
